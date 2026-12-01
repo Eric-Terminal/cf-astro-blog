@@ -51,7 +51,8 @@ try {
 		avatarProxyUrl: buildFriendAvatarProxyUrl(item.avatarUrl),
 	}));
 } catch {
-	// D1 未绑定时回退为空列表
+	// D1 未绑定或瞬时异常时回退为空列表，禁止边缘缓存固化故障状态
+	Astro.response.headers.set("Cache-Control", "no-store");
 }
 ---
 

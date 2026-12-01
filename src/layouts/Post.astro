@@ -2,6 +2,7 @@
 import CommentsPanel from "@/components/CommentsPanel.astro";
 import { formatDate } from "@/lib/format";
 import type { MarkdownTocItem } from "@/lib/security";
+import type { SiteAppearance } from "@/lib/site-appearance";
 import Base from "./Base.astro";
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	siteAppearance?: SiteAppearance;
 	publishedAt?: string;
 	authorName?: string;
 	categoryName?: string;
@@ -37,6 +39,7 @@ const {
 	description,
 	image,
 	canonicalUrl,
+	siteAppearance,
 	publishedAt,
 	authorName,
 	categoryName,
@@ -100,6 +103,7 @@ const hasToc = tocEntries.length > 0;
 	description={description}
 	image={image}
 	canonicalUrl={canonicalUrl}
+	siteAppearance={siteAppearance}
 	backgroundOverride={backgroundOverride}
 >
 	<article class="article-shell">

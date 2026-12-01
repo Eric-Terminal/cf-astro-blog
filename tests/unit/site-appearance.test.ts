@@ -1,16 +1,41 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { Database } from "../../src/lib/db";
 import {
 	buildBackgroundImageUrl,
 	buildHeroActionLinks,
 	buildSiteNavLinks,
 	DEFAULT_AI_SETTINGS,
 	DEFAULT_SITE_APPEARANCE,
+	getSiteAppearance,
+	invalidateSiteAppearanceCache,
 	normalizeAiSettingsInput,
 	normalizeSiteAppearanceInput,
 	resolveAiSettingsWithSecrets,
 	resolveSiteDescriptionFromAppearance,
 } from "../../src/lib/site-appearance";
+
+function createMockAppearanceDb(
+	loader: () => Promise<Array<Record<string, unknown>>>,
+): Database {
+	return {
+		select() {
+			return {
+				from() {
+					return {
+						where() {
+							return {
+								limit() {
+									return loader();
+								},
+							};
+						},
+					};
+				},
+			};
+		},
+	} as unknown as Database;
+}
 
 describe("站点外观设置", () => {
 	test("normalizeSiteAppearanceInput 会约束裁切和模糊范围", () => {
@@ -307,5 +332,60 @@ describe("站点外观设置", () => {
 			"/media/appearance/background/2026-03-07/example.webp",
 		);
 		assert.equal(buildBackgroundImageUrl(null), null);
+	});
+
+	test("getSiteAppearance 不会跨请求共享悬空未决 Promise，防止请求取消后毒化 Isolate", async () => {
+		invalidateSiteAppearanceCache();
+
+		// 模拟请求 A 中途被客户端断开（Promise 永远挂起，不会 settle）
+		const hungDbRequestA = createMockAppearanceDb(
+			() => new Promise<Array<Record<string, unknown>>>(() => {}),
+		);
+		void getSiteAppearance(hungDbRequestA);
+
+		// 模拟后续请求 B 使用各自请求上下文的新 Database 实例查询
+		let requestBCalls = 0;
+		const healthyDbRequestB = createMockAppearanceDb(async () => {
+			requestBCalls += 1;
+			return [{ heroTitle: "恢复正常的首页标题" }];
+		});
+
+		const resultB = await getSiteAppearance(healthyDbRequestB);
+		assert.equal(requestBCalls, 1);
+		assert.equal(resultB.heroTitle, "恢复正常的首页标题");
+
+		// 后续请求 C 在 TTL 内应命中纯数据缓存，无需再次访问 D1
+		let requestCCalls = 0;
+		const cachedDbRequestC = createMockAppearanceDb(async () => {
+			requestCCalls += 1;
+			return [{ heroTitle: "不应触发" }];
+		});
+		const resultC = await getSiteAppearance(cachedDbRequestC);
+		assert.equal(requestCCalls, 0);
+		assert.equal(resultC.heroTitle, "恢复正常的首页标题");
+
+		invalidateSiteAppearanceCache();
+	});
+
+	test("getSiteAppearance 在同一请求同一 Database 实例并发调用时只执行一次查询", async () => {
+		invalidateSiteAppearanceCache();
+
+		let queryCalls = 0;
+		const sameRequestDb = createMockAppearanceDb(async () => {
+			queryCalls += 1;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+			return [{ headerSubtitle: "并发合并副标题" }];
+		});
+
+		const [first, second] = await Promise.all([
+			getSiteAppearance(sameRequestDb),
+			getSiteAppearance(sameRequestDb),
+		]);
+
+		assert.equal(queryCalls, 1);
+		assert.equal(first.headerSubtitle, "并发合并副标题");
+		assert.equal(second.headerSubtitle, "并发合并副标题");
+
+		invalidateSiteAppearanceCache();
 	});
 });

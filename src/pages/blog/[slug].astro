@@ -109,9 +109,12 @@ let siteAppearance = DEFAULT_SITE_APPEARANCE;
 try {
 	const db = getDb(env.DB);
 
-	// 两个独立查询并发执行，减少串行 D1 往返延迟
+	// 两个独立查询并发执行，减少串行 D1 往返延迟；外观异常单独降级避免连坐正文
 	const [appearanceResult, postRows] = await Promise.all([
-		getSiteAppearance(db),
+		getSiteAppearance(db).catch(() => {
+			Astro.response.headers.set("Cache-Control", "no-store");
+			return DEFAULT_SITE_APPEARANCE;
+		}),
 		db
 			.select({
 				title: blogPosts.title,
@@ -168,7 +171,8 @@ try {
 		})();
 	}
 } catch {
-	// D1 未绑定时回退到重定向
+	// D1 未绑定或瞬时异常时回退到重定向，并禁止缓存该临时跳转
+	Astro.response.headers.set("Cache-Control", "no-store");
 }
 
 if (!post) {
@@ -206,6 +210,7 @@ const postBackgroundOverride = postBackgroundImageKey
 	description={post.metaDescription || post.excerpt || undefined}
 	image={featuredImageUrl}
 	canonicalUrl={post.canonicalUrl || undefined}
+	siteAppearance={siteAppearance}
 	publishedAt={post.publishedAt || undefined}
 	authorName={post.authorName || undefined}
 	categoryName={post.categoryName || undefined}

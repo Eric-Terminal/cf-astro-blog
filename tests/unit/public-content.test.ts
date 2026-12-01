@@ -262,14 +262,55 @@ describe("源码回归保护", () => {
 		assert.ok(source.includes("'wasm-unsafe-eval'"));
 	});
 
-	test("公共页面中间件会对首页/归档/友链启用边缘缓存", async () => {
-		const source = await readFile("src/middleware.ts", "utf8");
+	test("公共页面中间件会对首页/归档/友链启用边缘缓存，且页面降级分支禁止缓存污染", async () => {
+		const [
+			source,
+			homeSource,
+			postPageSource,
+			archiveSource,
+			friendsSource,
+			baseLayoutSource,
+		] = await Promise.all([
+			readFile("src/middleware.ts", "utf8"),
+			readFile("src/pages/index.astro", "utf8"),
+			readFile("src/pages/blog/[slug].astro", "utf8"),
+			readFile("src/pages/blog/index.astro", "utf8"),
+			readFile("src/pages/friends.astro", "utf8"),
+			readFile("src/layouts/Base.astro", "utf8"),
+		]);
 		assert.ok(source.includes("getEdgeCache"));
 		assert.ok(source.includes("X-Edge-Cache"));
 		assert.ok(source.includes("s-maxage"));
 		assert.ok(source.includes('case "/blog"'));
 		assert.ok(source.includes('case "/friends"'));
 		assert.ok(source.includes("buildEdgeCacheKeyUrl"));
+		assert.match(homeSource, /getSiteAppearance\(db\)\.catch\(/u);
+		assert.match(postPageSource, /getSiteAppearance\(db\)\.catch\(/u);
+		assert.ok(
+			homeSource.includes(
+				'Astro.response.headers.set("Cache-Control", "no-store")',
+			),
+		);
+		assert.ok(
+			postPageSource.includes(
+				'Astro.response.headers.set("Cache-Control", "no-store")',
+			),
+		);
+		assert.ok(
+			archiveSource.includes(
+				'Astro.response.headers.set("Cache-Control", "no-store")',
+			),
+		);
+		assert.ok(
+			friendsSource.includes(
+				'Astro.response.headers.set("Cache-Control", "no-store")',
+			),
+		);
+		assert.ok(
+			baseLayoutSource.includes(
+				'Astro.response.headers.set("Cache-Control", "no-store")',
+			),
+		);
 	});
 
 	test("搜索组件将标签筛选放入折叠面板并外显已选标签", async () => {

@@ -152,7 +152,8 @@ try {
 		};
 	});
 } catch {
-	// D1 未绑定时回退为空列表
+	// D1 未绑定或瞬时异常时回退为空列表，禁止边缘缓存固化故障空归档
+	Astro.response.headers.set("Cache-Control", "no-store");
 }
 
 const monthGroups: Array<{

@@ -10,6 +10,7 @@ import {
 	DEFAULT_SITE_APPEARANCE,
 	getSiteAppearance,
 	resolveSiteDescriptionFromAppearance,
+	type SiteAppearance,
 } from "@/lib/site-appearance";
 import { siteConfig } from "@/lib/types";
 import "@/styles/global.css";
@@ -19,6 +20,7 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	siteAppearance?: SiteAppearance;
 	backgroundOverride?: {
 		imageKey: string;
 		opacity: number;
@@ -42,15 +44,24 @@ function clampInteger(
 	return Math.min(max, Math.max(min, Math.round(value)));
 }
 
-const { title, description, image, canonicalUrl, backgroundOverride } =
-	Astro.props;
+const {
+	title,
+	description,
+	image,
+	canonicalUrl,
+	siteAppearance: providedSiteAppearance,
+	backgroundOverride,
+} = Astro.props;
 const isAdminPreview = Astro.url.searchParams.get("adminPreview") === "1";
-let siteAppearance = DEFAULT_SITE_APPEARANCE;
+let siteAppearance = providedSiteAppearance ?? DEFAULT_SITE_APPEARANCE;
 
-try {
-	siteAppearance = await getSiteAppearance(getDb(env.DB));
-} catch {
-	// D1 未绑定时使用默认外观
+if (!providedSiteAppearance) {
+	try {
+		siteAppearance = await getSiteAppearance(getDb(env.DB));
+	} catch {
+		// D1 未绑定或瞬时异常时回退默认外观，并禁止边缘缓存固化降级页面
+		Astro.response.headers.set("Cache-Control", "no-store");
+	}
 }
 
 const overrideImageKey = backgroundOverride?.imageKey?.trim() || "";

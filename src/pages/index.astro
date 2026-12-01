@@ -67,7 +67,10 @@ try {
 	const db = getDb(env.DB);
 	const [appearanceResult, countRows, pinnedRows, recentRows] =
 		await Promise.all([
-			getSiteAppearance(db),
+			getSiteAppearance(db).catch(() => {
+				Astro.response.headers.set("Cache-Control", "no-store");
+				return DEFAULT_SITE_APPEARANCE;
+			}),
 			db
 				.select({ count: sql<number>`count(*)` })
 				.from(blogPosts)
@@ -124,7 +127,8 @@ try {
 	pinnedPosts = pinnedRows.map(toHomePostCardRow);
 	recentPosts = recentRows.map(toHomePostCardRow);
 } catch {
-	// D1 未绑定时首页退化为空列表
+	// D1 未绑定或瞬时异常时退化为空列表，禁止边缘缓存固化故障空首页
+	Astro.response.headers.set("Cache-Control", "no-store");
 }
 
 const latestPost = [...pinnedPosts, ...recentPosts]
@@ -159,7 +163,11 @@ function isInternalHref(href: string) {
 }
 ---
 
-<Base title={siteConfig.name} description={homepageMetaDescription}>
+<Base
+	title={siteConfig.name}
+	description={homepageMetaDescription}
+	siteAppearance={homepageAppearance}
+>
 	<!-- 非对称双舱 Bento 首屏：左舱「画廊插画视窗 + 个人刊头宣言 + 全部自定义动作」，右舱「画集级立绘人设名片 + 实时最近更新直达条」 -->
 	<section class="home-bento-stage" data-hero-depth>
 		<div

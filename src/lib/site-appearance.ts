@@ -694,9 +694,10 @@ export function resolveSiteDescriptionFromAppearance(
 	return fallbackDescription;
 }
 
-// 进程内缓存：在同一 Worker isolate 的多次调用中复用查询结果，
-// 消除同一请求内（如 [slug].astro + Base.astro 各自调用一次）的重复 D1 往返，
-// 并在低流量时跨请求复用热数据，降低 D1 冷查询频率。
+// 进程内纯值缓存：在同一 Worker isolate 内跨请求复用已解析的纯数据对象，降低 D1 查询频率。
+// 注意：Cloudflare Workers 严禁跨请求共享未决 I/O Promise（一旦请求中途取消会导致 Promise 永不 settle，
+// 或并发请求复用时触发 "Cannot perform I/O on behalf of a different request"），
+// 因此飞行中去重必须绑定在单次请求创建的 Database 实例 WeakMap 上，绝不使用模块级全局 Promise。
 const SITE_APPEARANCE_CACHE_TTL_MS = 30 * 1000; // 30 秒
 
 interface SiteAppearanceCacheEntry {
@@ -705,8 +706,10 @@ interface SiteAppearanceCacheEntry {
 }
 
 let _siteAppearanceCache: SiteAppearanceCacheEntry | null = null;
-// 飞行中请求去重：当有并发调用时共享同一个 Promise
-let _siteAppearancePending: Promise<SiteAppearance> | null = null;
+const _siteAppearanceInFlight = new WeakMap<
+	Database,
+	Promise<SiteAppearance>
+>();
 
 async function fetchSiteAppearance(db: Database): Promise<SiteAppearance> {
 	const [row] = await db
@@ -767,17 +770,18 @@ async function fetchSiteAppearance(db: Database): Promise<SiteAppearance> {
 export async function getSiteAppearance(db: Database): Promise<SiteAppearance> {
 	const now = Date.now();
 
-	// 缓存命中：直接返回，跳过 D1 查询
+	// 缓存命中：直接返回纯数据对象，跳过 D1 查询
 	if (_siteAppearanceCache && _siteAppearanceCache.expiresAt > now) {
 		return _siteAppearanceCache.value;
 	}
 
-	// 飞行中请求去重：有进行中的查询时，等待其结果而非重复发起
-	if (_siteAppearancePending) {
-		return _siteAppearancePending;
+	// 仅在同一请求内的同一个 Database 实例上合并并发查询
+	const inFlight = _siteAppearanceInFlight.get(db);
+	if (inFlight) {
+		return inFlight;
 	}
 
-	_siteAppearancePending = fetchSiteAppearance(db)
+	const pending = fetchSiteAppearance(db)
 		.then((value) => {
 			_siteAppearanceCache = {
 				value,
@@ -786,16 +790,16 @@ export async function getSiteAppearance(db: Database): Promise<SiteAppearance> {
 			return value;
 		})
 		.finally(() => {
-			_siteAppearancePending = null;
+			_siteAppearanceInFlight.delete(db);
 		});
 
-	return _siteAppearancePending;
+	_siteAppearanceInFlight.set(db, pending);
+	return pending;
 }
 
 // 管理员更新网站外观后调用，立即使进程内缓存失效
 export function invalidateSiteAppearanceCache(): void {
 	_siteAppearanceCache = null;
-	_siteAppearancePending = null;
 }
 
 export async function getAiSettings(db: Database): Promise<AiSettings> {
