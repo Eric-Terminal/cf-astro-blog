@@ -930,11 +930,23 @@ function isInternalHref(href: string) {
 		background: var(--color-accent-soft);
 	}
 
-	/* 双列杂志 Bento 网格：首篇自动跨两列，其余两两成对错落排布 */
+	/* 双列自适应瀑布流网格：首篇特写跨两列，其余按阅读序分组紧密错落排布，消除同行无封面卡片被拉长留白 */
 	.home-grid {
+		position: relative;
+		width: 100%;
+		min-width: 0;
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
 		gap: 1.05rem;
+	}
+
+	.home-grid[data-masonry-ready="true"] {
+		display: block;
+	}
+
+	.home-grid[data-masonry-ready="true"] > :global(.post-card) {
+		position: absolute;
 	}
 
 	@keyframes stage-enter {
@@ -959,6 +971,18 @@ function isInternalHref(href: string) {
 
 		.home-grid {
 			grid-template-columns: 1fr;
+		}
+
+		.home-grid[data-masonry-ready="true"] {
+			display: grid;
+			height: auto !important;
+		}
+
+		.home-grid[data-masonry-ready="true"] > :global(.post-card) {
+			position: relative;
+			left: auto !important;
+			top: auto !important;
+			width: auto !important;
 		}
 	}
 
