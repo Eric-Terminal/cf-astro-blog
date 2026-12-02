@@ -470,4 +470,32 @@ describe("后台界面风格保护", () => {
 		assert.match(studioScriptSource, /showAdminToast/u);
 		assert.match(studioScriptSource, /syncLiveStage/u);
 	});
+
+	test("文章编辑器保存后留驻当前编辑页，并支持异步无刷新原地保存与提示回显", async () => {
+		const [
+			postsRouteSource,
+			editorSource,
+			adminScriptSource,
+			studioScriptSource,
+		] = await Promise.all([
+			readFile("src/admin/routes/posts.ts", "utf8"),
+			readFile("src/admin/views/posts/editor.ts", "utf8"),
+			readFile("public/admin.js", "utf8"),
+			readFile("public/admin-studio.js", "utf8"),
+		]);
+
+		assert.match(postsRouteSource, /wantsJsonResponse/u);
+		assert.match(postsRouteSource, /getPostEditorNotice/u);
+		assert.match(postsRouteSource, /\$\{editUrl\}\?status=created/u);
+		assert.match(postsRouteSource, /\$\{editUrl\}\?status=saved/u);
+		assert.match(editorSource, /data-editor-notice/u);
+		assert.match(editorSource, /data-editor-view-link/u);
+		assert.match(
+			adminScriptSource,
+			/window\.markEditorSaved = markEditorSaved/u,
+		);
+		assert.match(studioScriptSource, /"X-Requested-With":\s*"fetch"/u);
+		assert.match(studioScriptSource, /window\.history\.replaceState/u);
+		assert.match(studioScriptSource, /修改已保存 ✓/u);
+	});
 });

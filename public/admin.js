@@ -39,7 +39,7 @@ const editorCsrfToken =
 	editorForm instanceof HTMLFormElement
 		? (editorForm.dataset.editorCsrfToken ?? "")
 		: "";
-const editorDraftScope =
+let editorDraftScope =
 	editorForm instanceof HTMLFormElement
 		? (editorForm.dataset.editorDraftScope ?? "")
 		: "";
@@ -1455,15 +1455,36 @@ draftClearButton?.addEventListener("click", () => {
 	});
 });
 
-editorForm?.addEventListener("input", scheduleEditorDraftSave);
-editorForm?.addEventListener("change", scheduleEditorDraftSave);
-editorForm?.addEventListener("submit", () => {
+function markEditorSaved(nextDraftScope) {
 	if (editorDraftSaveTimer) {
 		window.clearTimeout(editorDraftSaveTimer);
 		editorDraftSaveTimer = 0;
 	}
 	clearEditorDraftStorage();
 	editorDraftState = null;
+	if (typeof nextDraftScope === "string" && nextDraftScope.trim()) {
+		editorDraftScope = nextDraftScope.trim();
+		if (editorForm instanceof HTMLFormElement) {
+			editorForm.dataset.editorDraftScope = editorDraftScope;
+		}
+	}
+	syncDraftActionButtons({
+		showToolbar: false,
+		showRestore: false,
+		showClear: false,
+	});
+}
+
+window.markEditorSaved = markEditorSaved;
+
+editorForm?.addEventListener("input", scheduleEditorDraftSave);
+editorForm?.addEventListener("change", scheduleEditorDraftSave);
+editorForm?.addEventListener("submit", (event) => {
+	// 异步原地保存模式下等服务端确认成功后再清理草稿，避免校验失败或断网误删草稿
+	if (event.defaultPrevented) {
+		return;
+	}
+	markEditorSaved();
 });
 applyAdminLocalTimes();
 initEditorDraft();

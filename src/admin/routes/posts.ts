@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { isOpenAICompatibleEndpointReady } from "@/lib/openai-compatible";
 import {
 	buildUrlSlug,
+	encodeRouteParam,
 	escapeHtml,
 	parseOptionalPositiveInt,
 	parseTagIds,
@@ -128,6 +129,31 @@ function renderPostErrorPage(csrfToken: string, message: string) {
 		`<div class="alert alert-error">${escapeHtml(message)}</div><p><a href="/api/admin/posts">返回文章列表</a></p>`,
 		{ csrfToken },
 	);
+}
+
+function wantsJsonResponse(headers: {
+	header: (name: string) => string | undefined;
+}): boolean {
+	if (headers.header("x-requested-with") === "fetch") {
+		return true;
+	}
+	const accept = headers.header("accept") ?? "";
+	return accept.includes("application/json");
+}
+
+function getPostEditorNotice(requestUrl: string): string | undefined {
+	try {
+		const status = new URL(requestUrl).searchParams.get("status");
+		if (status === "created") {
+			return "文章已创建，可继续在此编辑。";
+		}
+		if (status === "saved") {
+			return "修改已保存。";
+		}
+	} catch {
+		// 忽略异常 URL
+	}
+	return undefined;
 }
 
 async function getDefaultPostAuthorName(db: BlogDb): Promise<string> {
@@ -650,15 +676,25 @@ posts.get("/new", async (c) => {
 
 posts.post("/", async (c) => {
 	const session = getAuthenticatedSession(c);
+	const prefersJson = wantsJsonResponse(c.req);
 	const db = getDb(c.env.DB);
 	const body = await c.req.parseBody();
 	if (!assertCsrfToken(getBodyText(body, "_csrf"), session)) {
+		if (prefersJson) {
+			return c.json(
+				{ ok: false, message: "CSRF 校验失败，请刷新页面后重试" },
+				403,
+			);
+		}
 		return c.text("CSRF 校验失败", 403);
 	}
 
 	const defaultAuthorName = await getDefaultPostAuthorName(db);
 	const parsed = parsePostInput(body, defaultAuthorName);
 	if ("error" in parsed) {
+		if (prefersJson) {
+			return c.json({ ok: false, message: parsed.error }, 400);
+		}
 		return c.html(renderPostErrorPage(session.csrfToken, parsed.error), 400);
 	}
 	const postInput = parsed.data;
@@ -730,7 +766,30 @@ posts.post("/", async (c) => {
 		});
 	}
 
-	return c.redirect("/api/admin/posts");
+	const editUrl = inserted?.id
+		? `/api/admin/posts/${inserted.id}/edit`
+		: "/api/admin/posts";
+	if (prefersJson) {
+		return c.json({
+			ok: true,
+			mode: "created",
+			id: inserted?.id ?? null,
+			slug,
+			status: postInput.status,
+			publishedAt,
+			editUrl,
+			viewUrl: `/blog/${encodeRouteParam(slug)}`,
+			reloadRequired: Boolean(
+				!inserted?.id ||
+					postInput.newCategoryName ||
+					postInput.newTagNames.length > 0,
+			),
+		});
+	}
+
+	return c.redirect(
+		inserted?.id ? `${editUrl}?status=created` : "/api/admin/posts",
+	);
 });
 
 posts.post("/ai-seo", async (c) => {
@@ -862,25 +921,39 @@ posts.get("/:id/edit", async (c) => {
 			defaultAuthorName,
 			selectedTagIds: postTagRows.map((r) => r.tagId),
 			csrfToken: session.csrfToken,
+			notice: getPostEditorNotice(c.req.url),
 		}),
 	);
 });
 
 posts.post("/:id", async (c) => {
 	const session = getAuthenticatedSession(c);
+	const prefersJson = wantsJsonResponse(c.req);
 	const id = parseOptionalPositiveInt(c.req.param("id"));
 	if (!id) {
+		if (prefersJson) {
+			return c.json({ ok: false, message: "文章 ID 不合法" }, 400);
+		}
 		return c.redirect("/api/admin/posts");
 	}
 	const db = getDb(c.env.DB);
 	const body = await c.req.parseBody();
 	if (!assertCsrfToken(getBodyText(body, "_csrf"), session)) {
+		if (prefersJson) {
+			return c.json(
+				{ ok: false, message: "CSRF 校验失败，请刷新页面后重试" },
+				403,
+			);
+		}
 		return c.text("CSRF 校验失败", 403);
 	}
 
 	const defaultAuthorName = await getDefaultPostAuthorName(db);
 	const parsed = parsePostInput(body, defaultAuthorName);
 	if ("error" in parsed) {
+		if (prefersJson) {
+			return c.json({ ok: false, message: parsed.error }, 400);
+		}
 		return c.html(renderPostErrorPage(session.csrfToken, parsed.error), 400);
 	}
 	const postInput = parsed.data;
@@ -897,6 +970,9 @@ posts.post("/:id", async (c) => {
 		.where(eq(blogPosts.id, id))
 		.limit(1);
 	if (!existing) {
+		if (prefersJson) {
+			return c.json({ ok: false, message: "文章不存在或已被删除" }, 404);
+		}
 		return c.redirect("/api/admin/posts");
 	}
 
@@ -975,7 +1051,24 @@ posts.post("/:id", async (c) => {
 		});
 	}
 
-	return c.redirect("/api/admin/posts");
+	const editUrl = `/api/admin/posts/${id}/edit`;
+	if (prefersJson) {
+		return c.json({
+			ok: true,
+			mode: "saved",
+			id,
+			slug,
+			status: postInput.status,
+			publishedAt,
+			editUrl,
+			viewUrl: `/blog/${encodeRouteParam(slug)}`,
+			reloadRequired: Boolean(
+				postInput.newCategoryName || postInput.newTagNames.length > 0,
+			),
+		});
+	}
+
+	return c.redirect(`${editUrl}?status=saved`);
 });
 
 posts.post("/:id/delete", async (c) => {

@@ -206,13 +206,19 @@
 		const isMod = event.metaKey || event.ctrlKey;
 
 		if (isMod && event.key.toLowerCase() === "s") {
-			const activeSaveForm =
-				document.querySelector("form[data-editor-upload-url]") ||
-				document.querySelector("form[data-appearance-form='true']");
-			if (activeSaveForm instanceof HTMLFormElement) {
+			const activeEditorForm = document.querySelector("form[data-editor-upload-url]");
+			if (activeEditorForm instanceof HTMLFormElement) {
+				event.preventDefault();
+				activeEditorForm.requestSubmit();
+				return;
+			}
+			const activeAppearanceForm = document.querySelector(
+				"form[data-appearance-form='true']",
+			);
+			if (activeAppearanceForm instanceof HTMLFormElement) {
 				event.preventDefault();
 				showAdminToast("正在提交保存…");
-				activeSaveForm.requestSubmit();
+				activeAppearanceForm.requestSubmit();
 			}
 			return;
 		}
@@ -261,7 +267,8 @@
 		const statusSelect = document.getElementById("status");
 		const statusPill = editorForm.querySelector("[data-editor-status-pill]");
 		const submitButtons = editorForm.querySelectorAll("[data-editor-submit-btn]");
-		const isEditMode = editorForm.dataset.editorMode === "edit";
+		let isEditMode = editorForm.dataset.editorMode === "edit";
+		let isSaving = false;
 		const pinnedCheckbox = document.getElementById("isPinned");
 		const pinnedOrderWrap = editorForm.querySelector("[data-pinned-order-wrap]");
 		const inspectorToggleBtn = editorForm.querySelector("[data-editor-inspector-toggle]");
@@ -495,6 +502,168 @@
 		contentArea?.addEventListener("input", updateWordStats);
 		statusSelect?.addEventListener("change", syncEditorHeaderByStatus);
 		pinnedCheckbox?.addEventListener("change", syncPinnedOrderVisibility);
+
+		const toLocalDateTimeInputValue = (isoValue) => {
+			if (!isoValue) {
+				return "";
+			}
+			const date = new Date(isoValue);
+			if (Number.isNaN(date.getTime())) {
+				return "";
+			}
+			const y = date.getFullYear();
+			const m = String(date.getMonth() + 1).padStart(2, "0");
+			const d = String(date.getDate()).padStart(2, "0");
+			const hh = String(date.getHours()).padStart(2, "0");
+			const mm = String(date.getMinutes()).padStart(2, "0");
+			return `${y}-${m}-${d}T${hh}:${mm}`;
+		};
+
+		// 捕获阶段拦截表单提交：使用异步 fetch 原地保存，保留当前滚动位置、光标与全屏状态
+		editorForm.addEventListener(
+			"submit",
+			async (event) => {
+				event.preventDefault();
+				if (isSaving) {
+					return;
+				}
+
+				isSaving = true;
+				for (const btn of submitButtons) {
+					if (btn instanceof HTMLButtonElement) {
+						btn.disabled = true;
+						btn.textContent = "保存中…";
+					}
+				}
+
+				try {
+					const response = await fetch(editorForm.action, {
+						method: "POST",
+						body: new FormData(editorForm),
+						credentials: "same-origin",
+						headers: {
+							Accept: "application/json",
+							"X-Requested-With": "fetch",
+						},
+					});
+
+					if (response.redirected && response.url.includes("/auth/login")) {
+						showAdminToast("登录会话已过期，请重新登录后再保存", "error");
+						return;
+					}
+
+					const payload = await response.json().catch(() => null);
+					if (!response.ok || !payload?.ok) {
+						showAdminToast(
+							payload?.message || "保存失败，请检查表单内容后重试",
+							"error",
+						);
+						return;
+					}
+
+					const nextScope = payload.id
+						? `/api/admin/posts/${payload.id}`
+						: undefined;
+					if (typeof window.markEditorSaved === "function") {
+						window.markEditorSaved(nextScope);
+					}
+
+					if (payload.reloadRequired && payload.editUrl) {
+						window.location.replace(
+							`${payload.editUrl}?status=${encodeURIComponent(payload.mode || "saved")}`,
+						);
+						return;
+					}
+
+					for (const alertEl of document.querySelectorAll(
+						"[data-editor-notice], .admin-page-content > .alert-error",
+					)) {
+						alertEl.remove();
+					}
+
+					if (payload.mode === "created" && payload.id) {
+						isEditMode = true;
+						editorForm.dataset.editorMode = "edit";
+						editorForm.action = `/api/admin/posts/${payload.id}`;
+						if (payload.editUrl) {
+							window.history.replaceState(null, "", payload.editUrl);
+						}
+						const heading = document.querySelector("[data-editor-heading]");
+						if (heading instanceof HTMLElement) {
+							heading.textContent = "编辑文章";
+						}
+						const subheading = document.querySelector("[data-editor-subheading]");
+						if (subheading instanceof HTMLElement) {
+							subheading.textContent = "修改正文、发布状态与 SEO 信息。";
+						}
+						document.title = "编辑文章 — 管理后台";
+					}
+
+					if (typeof payload.slug === "string" && payload.slug) {
+						const slugEl = document.getElementById("slug");
+						if (slugEl instanceof HTMLInputElement) {
+							slugEl.value = payload.slug;
+							slugEl.dataset.manual = "true";
+						}
+						const slugPreviewEl = document.querySelector("[data-slug-preview]");
+						if (slugPreviewEl instanceof HTMLElement) {
+							slugPreviewEl.textContent = payload.slug;
+						}
+					}
+
+					if (payload.status === "published" && payload.publishedAt) {
+						const publishedAtEl = document.getElementById("publishedAt");
+						if (
+							publishedAtEl instanceof HTMLInputElement &&
+							!publishedAtEl.value
+						) {
+							publishedAtEl.value = toLocalDateTimeInputValue(
+								payload.publishedAt,
+							);
+						}
+					}
+
+					if (typeof payload.viewUrl === "string" && payload.viewUrl) {
+						let viewLink = document.querySelector("[data-editor-view-link]");
+						if (viewLink instanceof HTMLAnchorElement) {
+							viewLink.href = payload.viewUrl;
+						} else {
+							const actionsWrap = document.querySelector(
+								"[data-editor-page-actions]",
+							);
+							if (actionsWrap instanceof HTMLElement) {
+								viewLink = document.createElement("a");
+								viewLink.className = "btn btn-sm";
+								viewLink.setAttribute("data-editor-view-link", "");
+								viewLink.href = payload.viewUrl;
+								viewLink.target = "_blank";
+								viewLink.rel = "noopener noreferrer";
+								viewLink.textContent = "查看前台文章";
+								actionsWrap.prepend(viewLink);
+							}
+						}
+					}
+
+					showAdminToast(
+						payload.mode === "created"
+							? "文章已创建，可继续在此编辑 ✓"
+							: "修改已保存 ✓",
+						"success",
+					);
+				} catch {
+					showAdminToast("网络请求异常，请稍后重试（本地内容未丢失）", "error");
+				} finally {
+					isSaving = false;
+					for (const btn of submitButtons) {
+						if (btn instanceof HTMLButtonElement) {
+							btn.disabled = false;
+						}
+					}
+					syncEditorHeaderByStatus();
+				}
+			},
+			true,
+		);
 
 		updateWordStats();
 		syncEditorHeaderByStatus();

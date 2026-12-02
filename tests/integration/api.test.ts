@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { app } from "../../src/admin/app";
+import { createSession, createToken } from "../../src/admin/middleware/auth";
 
 const mockEnv = {
 	ADMIN_USERNAME: "Eric-Terminal",
@@ -1621,5 +1622,79 @@ describe("后台接口", () => {
 
 		assert.equal(res.status, 429);
 		assert.match(await res.text(), /登录尝试过多/u);
+	});
+
+	test("POST /admin/posts 创建文章后留驻新建文章编辑页，异步保存请求返回原地状态 JSON", async () => {
+		const { kv } = createMemorySessionKv();
+		const { db } = createMcpPostMockD1();
+		const env = {
+			...mockEnv,
+			JWT_SECRET: "0123456789abcdef0123456789abcdef",
+			SESSION: kv,
+			DB: db,
+		} as unknown as Env;
+
+		const session = await createSession(env, "Eric-Terminal");
+		const token = await createToken(env, session);
+
+		const formBody = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "留在原页测试文章",
+			slug: "stay-on-editor-demo",
+			authorName: "Eric-Terminal",
+			content: "测试正文内容",
+			status: "draft",
+		});
+
+		// 1. 原生表单提交应重定向到 /api/admin/posts/9527/edit?status=created 而非回退列表页
+		const redirectRes = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				redirect: "manual",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+				},
+				body: formBody.toString(),
+			},
+			env,
+		);
+		assert.equal(redirectRes.status, 302);
+		assert.equal(
+			redirectRes.headers.get("location"),
+			"/api/admin/posts/9527/edit?status=created",
+		);
+
+		// 2. 异步原地保存请求应直接返回 JSON 元信息且不刷新跳走
+		const fetchRes = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: formBody.toString(),
+			},
+			env,
+		);
+		assert.equal(fetchRes.status, 200);
+		const payload = (await fetchRes.json()) as {
+			ok: boolean;
+			mode: string;
+			id: number;
+			editUrl: string;
+			viewUrl: string;
+			reloadRequired: boolean;
+		};
+		assert.equal(payload.ok, true);
+		assert.equal(payload.mode, "created");
+		assert.equal(payload.id, 9527);
+		assert.equal(payload.editUrl, "/api/admin/posts/9527/edit");
+		assert.equal(payload.viewUrl, "/blog/stay-on-editor-demo");
+		assert.equal(payload.reloadRequired, false);
 	});
 });
