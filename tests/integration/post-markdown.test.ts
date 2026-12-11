@@ -22,6 +22,7 @@ const platform = await getPlatformProxy<Env>({
 });
 after(() => platform.dispose());
 const { GET } = await import("../../src/pages/blog/[slug].md");
+const { GET: GET_UNLISTED } = await import("../../src/pages/blog/u/[slug].md");
 const { env } = await import("cloudflare:workers");
 const d1 = platform.env.DB;
 env.DB = d1;
@@ -33,6 +34,7 @@ await d1
 		content TEXT NOT NULL,
 		status TEXT NOT NULL,
 		publish_at TEXT,
+		is_unlisted INTEGER NOT NULL DEFAULT 0,
 		view_count INTEGER DEFAULT 0
 	)
 `)
@@ -41,22 +43,30 @@ await d1
 const content =
 	"# 中文标题\n\n正文 **加粗**。\n\n```ts\nconst html = '<div>原文</div>';\n```\n\n![图片](/media/example.png)\n";
 const insert = d1.prepare(
-	"INSERT INTO blog_posts (slug, content, status, publish_at) VALUES (?, ?, ?, ?)",
+	"INSERT INTO blog_posts (slug, content, status, publish_at, is_unlisted) VALUES (?, ?, ?, ?, ?)",
 );
-for (const [slug, status, publishAt] of [
-	["hello-world", "published", null],
-	["中文文章", "published", null],
-	["draft-post", "draft", null],
-	["scheduled-future", "scheduled", "9999-01-01T00:00:00.000Z"],
-	["scheduled-due", "scheduled", "2000-01-01T00:00:00.000Z"],
-	["scheduled-without-date", "scheduled", null],
+for (const [slug, status, publishAt, isUnlisted] of [
+	["hello-world", "published", null, 0],
+	["中文文章", "published", null, 0],
+	["draft-post", "draft", null, 0],
+	["scheduled-future", "scheduled", "9999-01-01T00:00:00.000Z", 0],
+	["scheduled-due", "scheduled", "2000-01-01T00:00:00.000Z", 0],
+	["scheduled-without-date", "scheduled", null, 0],
+	["secret-note", "published", null, 1],
+	["秘密手记", "published", null, 1],
+	["unlisted-draft", "draft", null, 1],
+	["unlisted-future", "scheduled", "9999-01-01T00:00:00.000Z", 1],
 ] as const) {
-	await insert.bind(slug, content, status, publishAt).run();
+	await insert.bind(slug, content, status, publishAt, isUnlisted).run();
 }
-await insert.bind("empty-post", "", "published", null).run();
+await insert.bind("empty-post", "", "published", null, 0).run();
 
 async function requestMarkdown(slug?: string) {
 	return GET({ params: { slug } } as unknown as APIContext);
+}
+
+async function requestUnlistedMarkdown(slug?: string) {
+	return GET_UNLISTED({ params: { slug } } as unknown as APIContext);
 }
 
 describe("文章 Markdown 原文接口", () => {
@@ -116,6 +126,44 @@ describe("文章 Markdown 原文接口", () => {
 		const response = await requestMarkdown("empty-post");
 		assert.equal(response.status, 200);
 		assert.equal(await response.text(), "");
+	});
+
+	test("普通公开接口拒绝返回匿名文章", async () => {
+		for (const slug of [
+			"secret-note",
+			"秘密手记",
+			encodeURIComponent("秘密手记"),
+		]) {
+			const response = await requestMarkdown(slug);
+			assert.equal(response.status, 404, `公开路径访问匿名文章：${slug}`);
+			assert.equal(await response.text(), "文章不存在");
+		}
+	});
+
+	test("匿名接口返回完整原文并附带防索引、防来源泄露与禁缓存响应头", async () => {
+		for (const slug of [
+			"secret-note",
+			"秘密手记",
+			encodeURIComponent("秘密手记"),
+		]) {
+			const response = await requestUnlistedMarkdown(slug);
+			assert.equal(response.status, 200, `匿名路径访问：${slug}`);
+			assert.equal(await response.text(), content);
+			assert.equal(
+				response.headers.get("X-Robots-Tag"),
+				"noindex, nofollow, noarchive, nosnippet",
+			);
+			assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+			assert.equal(response.headers.get("Cache-Control"), "no-store");
+		}
+	});
+
+	test("匿名接口拒绝返回普通公开文章及未发布的匿名文章", async () => {
+		for (const slug of ["hello-world", "unlisted-draft", "unlisted-future"]) {
+			const response = await requestUnlistedMarkdown(slug);
+			assert.equal(response.status, 404, `匿名路径访问受限文章：${slug}`);
+			assert.equal(await response.text(), "文章不存在");
+		}
 	});
 
 	test("数据库异常返回纯文本 503，不泄露内部错误", async () => {

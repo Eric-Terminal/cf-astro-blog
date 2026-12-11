@@ -1697,4 +1697,140 @@ describe("后台接口", () => {
 		assert.equal(payload.viewUrl, "/blog/stay-on-editor-demo");
 		assert.equal(payload.reloadRequired, false);
 	});
+
+	test("POST /admin/posts 开启匿名模式且留空后缀时生成 8 位随机短码并强制取消置顶", async () => {
+		const { kv } = createMemorySessionKv();
+		const { db, calls } = createMcpPostMockD1();
+		const env = {
+			...mockEnv,
+			JWT_SECRET: "0123456789abcdef0123456789abcdef",
+			SESSION: kv,
+			DB: db,
+		} as unknown as Env;
+
+		const session = await createSession(env, "Eric-Terminal");
+		const token = await createToken(env, session);
+
+		const formBody = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "SensitiveDiarySecretTitle",
+			slug: "",
+			authorName: "Eric-Terminal",
+			content: "仅持链接可见的正文",
+			status: "published",
+			isUnlisted: "1",
+			isPinned: "1",
+		});
+
+		const res = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: formBody.toString(),
+			},
+			env,
+		);
+		assert.equal(res.status, 200);
+		const payload = (await res.json()) as {
+			ok: boolean;
+			slug: string;
+			isUnlisted: boolean;
+			viewUrl: string;
+		};
+		assert.equal(payload.ok, true);
+		assert.equal(payload.isUnlisted, true);
+		assert.match(payload.slug, /^[a-z0-9]{8}$/u);
+		assert.ok(!payload.slug.toLowerCase().includes("sensitive"));
+		assert.ok(!payload.slug.toLowerCase().includes("secret"));
+		assert.equal(payload.viewUrl, `/blog/u/${payload.slug}`);
+
+		const insertCall = calls.find((entry) =>
+			/insert into\s+"?blog_posts"?/iu.test(entry.sql),
+		);
+		assert.ok(insertCall, "应执行文章插入语句");
+		const insertMatch = insertCall.sql.match(
+			/insert into\s+"?blog_posts"?\s*\(([^)]+)\)\s*values\s*\(([^)]+)\)/iu,
+		);
+		assert.ok(insertMatch, "应能解析插入语句的列名与值占位符");
+		const columnNames = insertMatch[1]
+			.split(",")
+			.map((name) => name.trim().replaceAll(/^"|"$|^`|`$/gu, ""));
+		const valueTokens = insertMatch[2].split(",").map((token) => token.trim());
+		const isPinnedIndex = columnNames.indexOf("is_pinned");
+		assert.ok(isPinnedIndex >= 0, "插入列中应包含 is_pinned");
+		const isPinnedToken = valueTokens[isPinnedIndex];
+		const isPinnedParam =
+			isPinnedToken === "?"
+				? insertCall.params[
+						valueTokens.slice(0, isPinnedIndex).filter((token) => token === "?")
+							.length
+					]
+				: isPinnedToken;
+		assert.ok(
+			isPinnedParam === false ||
+				isPinnedParam === 0 ||
+				isPinnedParam === "0" ||
+				isPinnedParam === "false",
+			`匿名文章的 is_pinned 必须强制为 false/0，实际为：${String(isPinnedParam)}`,
+		);
+	});
+
+	test("POST /admin/posts 开启匿名模式并指定中文后缀时保留自定义路径并正确编码", async () => {
+		const { kv } = createMemorySessionKv();
+		const { db } = createMcpPostMockD1();
+		const env = {
+			...mockEnv,
+			JWT_SECRET: "0123456789abcdef0123456789abcdef",
+			SESSION: kv,
+			DB: db,
+		} as unknown as Env;
+
+		const session = await createSession(env, "Eric-Terminal");
+		const token = await createToken(env, session);
+
+		const formBody = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "匿名自我介绍",
+			slug: "关于我自己",
+			authorName: "Eric-Terminal",
+			content: "自定义的匿名路径正文",
+			status: "published",
+			isUnlisted: "1",
+		});
+
+		const res = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: formBody.toString(),
+			},
+			env,
+		);
+		assert.equal(res.status, 200);
+		const payload = (await res.json()) as {
+			ok: boolean;
+			slug: string;
+			isUnlisted: boolean;
+			viewUrl: string;
+		};
+		assert.equal(payload.ok, true);
+		assert.equal(payload.isUnlisted, true);
+		assert.equal(payload.slug, "关于我自己");
+		assert.equal(
+			payload.viewUrl,
+			"/blog/u/%E5%85%B3%E4%BA%8E%E6%88%91%E8%87%AA%E5%B7%B1",
+		);
+	});
 });

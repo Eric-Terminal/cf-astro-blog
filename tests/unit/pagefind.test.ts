@@ -42,6 +42,7 @@ describe("Pagefind 搜索集成", () => {
 		assert.ok(source.includes('"auto"'));
 		assert.ok(source.includes("--remote"));
 		assert.ok(source.includes("--local"));
+		assert.ok(source.includes("COALESCE(p.is_unlisted, 0) = 0"));
 		assert.ok(source.includes("本地 D1 未读取到文章"));
 		assert.ok(source.includes("pagefind-meta.json"));
 		assert.ok(source.includes("npx"));

@@ -34,6 +34,8 @@ describe("数据库结构", () => {
 		assert.ok(columns.includes("backgroundPositionY"));
 		assert.ok(columns.includes("isPinned"));
 		assert.ok(columns.includes("pinnedOrder"));
+		assert.ok(columns.includes("isUnlisted"));
+		assert.ok(columns.includes("unlistedCommentKey"));
 		assert.ok(columns.includes("metaTitle"));
 		assert.ok(columns.includes("metaDescription"));
 		assert.ok(columns.includes("categoryId"));

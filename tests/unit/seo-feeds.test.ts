@@ -13,12 +13,13 @@ describe("SEO 与订阅输出", () => {
 		assert.ok(source.includes('href="/api/webmention"'));
 	});
 
-	test("robots 仅屏蔽后台登录与管理路径", async () => {
+	test("robots 屏蔽后台登录、管理路径与匿名文章路径", async () => {
 		const source = await readFile("src/pages/robots.txt.ts", "utf8");
 
 		assert.ok(source.includes('"/api/auth"'));
 		assert.ok(source.includes('"/api/admin"'));
 		assert.ok(source.includes('"/admin"'));
+		assert.ok(source.includes('"/blog/u/"'));
 		assert.ok(source.includes("Allow: /"));
 		assert.ok(source.includes("/sitemap.xml"));
 	});

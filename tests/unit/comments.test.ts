@@ -35,4 +35,31 @@ describe("评论组件保护", () => {
 		assert.match(typesSource, /category:\s*"Announcements"/u);
 		assert.match(typesSource, /categoryId:\s*"DIC_kwDORhlfA84C39BM"/u);
 	});
+
+	test("匿名模式评论链路会脱敏 Discussion 标题、固定首页回链并临时隐藏摘要元数据", async () => {
+		const [
+			baseHeadSource,
+			postLayoutSource,
+			commentsComponentSource,
+			commentsScriptSource,
+		] = await Promise.all([
+			readFile("src/components/BaseHead.astro", "utf8"),
+			readFile("src/layouts/Post.astro", "utf8"),
+			readFile("src/components/CommentsPanel.astro", "utf8"),
+			readFile("public/comments.js", "utf8"),
+		]);
+
+		assert.match(baseHeadSource, /giscus:backlink/u);
+		assert.match(baseHeadSource, /noindex/u);
+		assert.match(baseHeadSource, /no-referrer/u);
+		assert.match(
+			postLayoutSource,
+			/mapping=\{unlisted \? "specific" : undefined\}/u,
+		);
+		assert.match(postLayoutSource, /formatUnlistedGiscusTerm/u);
+		assert.match(commentsComponentSource, /data-comments-term=/u);
+		assert.match(commentsComponentSource, /data-comments-anonymous=/u);
+		assert.match(commentsScriptSource, /hideDescriptionMetas/u);
+		assert.match(commentsScriptSource, /ensureAnonymousGiscusBacklink/u);
+	});
 });

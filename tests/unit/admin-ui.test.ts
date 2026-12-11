@@ -498,4 +498,17 @@ describe("后台界面风格保护", () => {
 		assert.match(studioScriptSource, /window\.history\.replaceState/u);
 		assert.match(studioScriptSource, /修改已保存 ✓/u);
 	});
+
+	test("后台编辑器与文章列表支持匿名模式开关、随机后缀生成及独立筛选标签", async () => {
+		const [editorSource, listSource] = await Promise.all([
+			readFile("src/admin/views/posts/editor.ts", "utf8"),
+			readFile("src/admin/views/posts/list.ts", "utf8"),
+		]);
+
+		assert.match(editorSource, /name="isUnlisted"/u);
+		assert.match(editorSource, /data-slug-prefix/u);
+		assert.match(editorSource, /data-slug-randomize="true"/u);
+		assert.match(listSource, /data-post-status-tab="unlisted"/u);
+		assert.match(listSource, /buildPostPublicPath/u);
+	});
 });

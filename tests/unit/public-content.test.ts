@@ -5,38 +5,87 @@ import { sql } from "drizzle-orm";
 import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { blogPosts } from "../../src/db/schema";
 import {
+	buildPostPublicPath,
+	formatUnlistedGiscusTerm,
+	generateRandomPostShortKey,
 	getPublicPostBySlugCondition,
 	getPublicPostKeywordCondition,
 	getPublicPostSearchCondition,
+	getUnlistedPostBySlugCondition,
+	UNLISTED_ROBOTS_DIRECTIVE,
 } from "../../src/lib/public-content";
 import { buildProtectedAssetHeaders } from "../../src/lib/security";
 
 const dialect = new SQLiteSyncDialect();
 
 describe("公开内容保护", () => {
-	test("文章详情过滤条件会限制为已发布或已到时的定时文章", () => {
+	test("文章详情过滤条件会限制为已发布或已到时的定时文章，并排除匿名文章", () => {
 		const compiled = dialect.sqlToQuery(
 			sql`select * from ${blogPosts} where ${getPublicPostBySlugCondition("draft-post")}`,
 		);
 
 		assert.match(compiled.sql, /"blog_posts"\."slug" = \?/u);
+		assert.match(compiled.sql, /"blog_posts"\."is_unlisted" = \?/u);
 		assert.match(compiled.sql, /"blog_posts"\."status" = \?/u);
 		assert.ok(compiled.params.includes("draft-post"));
+		assert.ok(
+			compiled.params.some((value) => value === 0 || value === false),
+			"公开详情过滤条件应排除匿名文章",
+		);
 		assert.ok(compiled.params.includes("published"));
 		assert.ok(compiled.params.includes("scheduled"));
 	});
 
-	test("搜索过滤条件会限制为已发布或已到时的定时文章", () => {
+	test("匿名文章过滤条件会匹配 is_unlisted 并限制为已到达发布状态", () => {
+		const compiled = dialect.sqlToQuery(
+			sql`select * from ${blogPosts} where ${getUnlistedPostBySlugCondition("secret-note")}`,
+		);
+
+		assert.match(compiled.sql, /"blog_posts"\."slug" = \?/u);
+		assert.match(compiled.sql, /"blog_posts"\."is_unlisted" = \?/u);
+		assert.match(compiled.sql, /"blog_posts"\."status" = \?/u);
+		assert.ok(compiled.params.includes("secret-note"));
+		assert.ok(
+			compiled.params.some((value) => value === 1 || value === true),
+			"匿名详情过滤条件应匹配匿名文章",
+		);
+		assert.ok(compiled.params.includes("published"));
+		assert.ok(compiled.params.includes("scheduled"));
+	});
+
+	test("搜索过滤条件会限制为已发布或已到时的定时文章，并排除匿名文章", () => {
 		const compiled = dialect.sqlToQuery(
 			sql`select * from ${blogPosts} where ${getPublicPostSearchCondition("%draft%")}`,
 		);
 
+		assert.match(compiled.sql, /"blog_posts"\."is_unlisted" = \?/u);
 		assert.match(compiled.sql, /"blog_posts"\."status" = \?/u);
+		assert.ok(
+			compiled.params.some((value) => value === 0 || value === false),
+			"搜索过滤条件应排除匿名文章",
+		);
 		assert.ok(compiled.params.includes("published"));
 		assert.ok(compiled.params.includes("scheduled"));
 		assert.equal(
 			compiled.params.filter((value) => value === "%draft%").length,
 			3,
+		);
+	});
+
+	test("匿名路径生成、随机短码、评论脱敏标识与爬虫指令符合预期", () => {
+		assert.equal(buildPostPublicPath("hello", false), "/blog/hello");
+		assert.equal(
+			buildPostPublicPath("自我介绍", true),
+			"/blog/u/%E8%87%AA%E6%88%91%E4%BB%8B%E7%BB%8D",
+		);
+
+		const shortKey = generateRandomPostShortKey(8);
+		assert.match(shortKey, /^[a-z0-9]{8}$/u);
+		assert.equal(generateRandomPostShortKey(10).length, 10);
+		assert.equal(formatUnlistedGiscusTerm(" abc123 "), "Hidden #abc123");
+		assert.equal(
+			UNLISTED_ROBOTS_DIRECTIVE,
+			"noindex, nofollow, noarchive, nosnippet",
 		);
 	});
 
@@ -535,6 +584,35 @@ describe("源码回归保护", () => {
 		assert.ok(workflowSource.includes("repository_dispatch"));
 		assert.ok(workflowSource.includes("rebuild-search-index"));
 		assert.ok(workflowSource.includes("npm run deploy"));
+	});
+
+	test("公开与匿名文章详情页未命中时均重写到 404，中间件对匿名路径禁用边缘缓存并注入隐私响应头", async () => {
+		const [publicPostSource, unlistedPostSource, middlewareSource] =
+			await Promise.all([
+				readFile("src/pages/blog/[slug].astro", "utf8"),
+				readFile("src/pages/blog/u/[slug].astro", "utf8"),
+				readFile("src/middleware.ts", "utf8"),
+			]);
+
+		assert.match(publicPostSource, /Astro\.rewrite\("\/404"\)/u);
+		assert.match(unlistedPostSource, /getUnlistedPostBySlugCondition/u);
+		assert.match(unlistedPostSource, /Astro\.rewrite\("\/404"\)/u);
+		assert.match(unlistedPostSource, /UNLISTED_ROBOTS_DIRECTIVE/u);
+		assert.match(unlistedPostSource, /no-referrer/u);
+
+		assert.match(middlewareSource, /pathname\.startsWith\("\/blog\/u\/"\)/u);
+		assert.match(
+			middlewareSource,
+			/if\s*\(isUnlistedBlogPath\(pathname\)\)\s*\{\s*return 0;\s*\}/u,
+		);
+		assert.match(
+			middlewareSource,
+			/unlistedPath \? "no-referrer" : "strict-origin-when-cross-origin"/u,
+		);
+		assert.match(
+			middlewareSource,
+			/response\.headers\.set\("X-Robots-Tag",\s*UNLISTED_ROBOTS_DIRECTIVE\)/u,
+		);
 	});
 
 	test("后台文章创建与编辑支持手动设置发布日期", async () => {

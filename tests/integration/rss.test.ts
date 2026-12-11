@@ -22,6 +22,7 @@ const platform = await getPlatformProxy<Env>({
 });
 after(() => platform.dispose());
 const { GET } = await import("../../src/pages/rss.xml");
+const { GET: GET_SITEMAP } = await import("../../src/pages/sitemap.xml");
 const { env } = await import("cloudflare:workers");
 const d1 = platform.env.DB;
 env.DB = d1;
@@ -36,13 +37,14 @@ await d1
 		status TEXT NOT NULL,
 		publish_at TEXT,
 		published_at TEXT,
+		is_unlisted INTEGER NOT NULL DEFAULT 0,
 		updated_at TEXT NOT NULL DEFAULT '2026-01-01 00:00:00'
 	)
 `)
 	.run();
 
 const insert = d1.prepare(
-	"INSERT INTO blog_posts (slug, title, excerpt, content, status, publish_at, published_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+	"INSERT INTO blog_posts (slug, title, excerpt, content, status, publish_at, published_at, is_unlisted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 );
 await d1.batch(
 	Array.from({ length: 35 }, (_, index) =>
@@ -54,6 +56,7 @@ await d1.batch(
 			"published",
 			null,
 			"2026-01-01 00:00:00",
+			0,
 		),
 	),
 );
@@ -68,6 +71,7 @@ await insert
 		"published",
 		null,
 		"2026-01-02 00:00:00",
+		0,
 	)
 	.run();
 for (const [slug, status, publishAt] of [
@@ -77,13 +81,46 @@ for (const [slug, status, publishAt] of [
 	["scheduled-without-date", "scheduled", null],
 	["empty-post", "published", null],
 ] as const) {
-	await insert.bind(slug, slug, null, "", status, publishAt, null).run();
+	await insert.bind(slug, slug, null, "", status, publishAt, null, 0).run();
 }
+await insert
+	.bind(
+		"unlisted-secret",
+		"匿名私密文章",
+		null,
+		"绝密正文不可进入订阅",
+		"published",
+		null,
+		"2026-01-03 00:00:00",
+		1,
+	)
+	.run();
+await insert
+	.bind(
+		"unlisted-scheduled-due",
+		"匿名定时到期文章",
+		null,
+		"定时匿名正文不可进入订阅",
+		"scheduled",
+		"2000-01-01T00:00:00.000Z",
+		null,
+		1,
+	)
+	.run();
 
 function requestFeed() {
 	return GET(
 		createContext({
 			request: new Request("https://blog.ericterminal.com/rss.xml"),
+			defaultLocale: "zh-CN",
+		}),
+	);
+}
+
+function requestSitemap() {
+	return GET_SITEMAP(
+		createContext({
+			request: new Request("https://blog.ericterminal.com/sitemap.xml"),
 			defaultLocale: "zh-CN",
 		}),
 	);
@@ -107,6 +144,15 @@ describe("RSS 全文订阅", () => {
 		assert.ok(
 			items[0][0].includes(`/blog/${encodeURIComponent("中文文章")}</link>`),
 		);
+		for (const forbidden of [
+			"unlisted-secret",
+			"unlisted-scheduled-due",
+			"匿名私密文章",
+			"绝密正文不可进入订阅",
+			"/blog/u/",
+		]) {
+			assert.ok(!xml.includes(forbidden), `RSS 不应包含匿名内容：${forbidden}`);
+		}
 	});
 
 	test("有摘要的长文章仍输出全文、段落与代码缩进，并安全转义 HTML 和 XML", async () => {
@@ -135,6 +181,24 @@ describe("RSS 全文订阅", () => {
 		}
 	});
 
+	test("站点地图仅收录公开文章，彻底排除匿名模式文章", async () => {
+		const response = await requestSitemap();
+		assert.equal(response.status, 200);
+		const xml = await response.text();
+		assert.ok(xml.includes("/blog/post-0"));
+		assert.ok(xml.includes("/blog/scheduled-due"));
+		for (const forbidden of [
+			"unlisted-secret",
+			"unlisted-scheduled-due",
+			"/blog/u/",
+		]) {
+			assert.ok(
+				!xml.includes(forbidden),
+				`站点地图不应包含匿名文章：${forbidden}`,
+			);
+		}
+	});
+
 	test("响应禁止缓存，后续请求反映正文修改和文章撤回", async () => {
 		await insert
 			.bind(
@@ -145,6 +209,7 @@ describe("RSS 全文订阅", () => {
 				"published",
 				null,
 				null,
+				0,
 			)
 			.run();
 		try {
