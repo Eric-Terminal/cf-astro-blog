@@ -6,8 +6,11 @@ import { blogCategories, blogPosts, blogPostTags, blogTags } from "@/db/schema";
 import { getDb } from "@/lib/db";
 import { isOpenAICompatibleEndpointReady } from "@/lib/openai-compatible";
 import {
+	buildPostPublicPath,
+	generateRandomPostShortKey,
+} from "@/lib/public-content";
+import {
 	buildUrlSlug,
-	encodeRouteParam,
 	escapeHtml,
 	parseOptionalPositiveInt,
 	parseTagIds,
@@ -58,6 +61,7 @@ interface ParsedPostInput {
 	backgroundPositionY: number;
 	isPinned: boolean;
 	pinnedOrder: number;
+	isUnlisted: boolean;
 	metaTitle: string | null;
 	metaDescription: string | null;
 	metaKeywords: string | null;
@@ -181,15 +185,24 @@ function parsePostInput(
 		sanitizePlainText(fallbackAuthorName, 120) ||
 		siteConfig.author;
 
+	const isUnlistedRaw = String(body.isUnlisted ?? "")
+		.trim()
+		.toLowerCase();
+	const isUnlisted =
+		isUnlistedRaw === "1" || isUnlistedRaw === "true" || isUnlistedRaw === "on";
+
 	const rawSlugInput = sanitizePlainText(body.slug, 120).toLowerCase();
 	const manualSlug = rawSlugInput ? sanitizeSlug(rawSlugInput) : null;
 	if (rawSlugInput && !manualSlug) {
 		return { error: "网址别名格式不合法" } as const;
 	}
 
+	// 匿名文章留空时生成随机短码，避免自动将标题暴露进访问路径
 	const slug =
 		manualSlug ||
-		buildUrlSlug(title, { fallbackPrefix: "post", maxLength: 120 });
+		(isUnlisted
+			? generateRandomPostShortKey(8)
+			: buildUrlSlug(title, { fallbackPrefix: "post", maxLength: 120 }));
 
 	const content = sanitizePlainText(body.content, 100_000, {
 		allowNewlines: true,
@@ -317,8 +330,10 @@ function parsePostInput(
 	const isPinnedRaw = String(body.isPinned ?? "")
 		.trim()
 		.toLowerCase();
+	// 匿名文章不进入首页与精选区域，与置顶互斥
 	const isPinned =
-		isPinnedRaw === "1" || isPinnedRaw === "true" || isPinnedRaw === "on";
+		!isUnlisted &&
+		(isPinnedRaw === "1" || isPinnedRaw === "true" || isPinnedRaw === "on");
 	const pinnedOrderRaw = String(body.pinnedOrder ?? "").trim();
 	let pinnedOrder = 100;
 	if (pinnedOrderRaw) {
@@ -367,6 +382,7 @@ function parsePostInput(
 			backgroundPositionY: 50 + backgroundPositionYOffset,
 			isPinned,
 			pinnedOrder,
+			isUnlisted,
 			metaTitle: sanitizePlainText(body.metaTitle, 200) || null,
 			metaDescription: sanitizePlainText(body.metaDescription, 160) || null,
 			metaKeywords: sanitizePlainText(body.metaKeywords, 200) || null,
@@ -612,6 +628,7 @@ posts.get("/", async (c) => {
 				status: blogPosts.status,
 				isPinned: blogPosts.isPinned,
 				pinnedOrder: blogPosts.pinnedOrder,
+				isUnlisted: blogPosts.isUnlisted,
 				publishedAt: blogPosts.publishedAt,
 				viewCount: blogPosts.viewCount,
 				createdAt: blogPosts.createdAt,
@@ -711,6 +728,9 @@ posts.post("/", async (c) => {
 		postInput.newTagNames,
 	);
 	const slug = await resolveUniquePostSlug(db, postInput.slug);
+	const unlistedCommentKey = postInput.isUnlisted
+		? generateRandomPostShortKey(10)
+		: null;
 	const publishedAt =
 		postInput.status === "published" ? (postInput.publishedAt ?? now) : null;
 	const publishAt =
@@ -737,6 +757,8 @@ posts.post("/", async (c) => {
 			backgroundPositionY: postInput.backgroundPositionY,
 			isPinned: postInput.isPinned,
 			pinnedOrder: postInput.pinnedOrder,
+			isUnlisted: postInput.isUnlisted,
+			unlistedCommentKey,
 			metaTitle: postInput.metaTitle,
 			metaDescription: postInput.metaDescription,
 			metaKeywords: postInput.metaKeywords,
@@ -757,7 +779,7 @@ posts.post("/", async (c) => {
 		);
 	}
 
-	if (isPostPublic(postInput.status, publishAt)) {
+	if (!postInput.isUnlisted && isPostPublic(postInput.status, publishAt)) {
 		await triggerDeployHook(c.env, {
 			event: "post-created",
 			postId: inserted?.id,
@@ -775,10 +797,11 @@ posts.post("/", async (c) => {
 			mode: "created",
 			id: inserted?.id ?? null,
 			slug,
+			isUnlisted: postInput.isUnlisted,
 			status: postInput.status,
 			publishedAt,
 			editUrl,
-			viewUrl: `/blog/${encodeRouteParam(slug)}`,
+			viewUrl: buildPostPublicPath(slug, postInput.isUnlisted),
 			reloadRequired: Boolean(
 				!inserted?.id ||
 					postInput.newCategoryName ||
@@ -962,9 +985,12 @@ posts.post("/:id", async (c) => {
 
 	const [existing] = await db
 		.select({
+			slug: blogPosts.slug,
 			status: blogPosts.status,
 			publishedAt: blogPosts.publishedAt,
 			publishAt: blogPosts.publishAt,
+			isUnlisted: blogPosts.isUnlisted,
+			unlistedCommentKey: blogPosts.unlistedCommentKey,
 		})
 		.from(blogPosts)
 		.where(eq(blogPosts.id, id))
@@ -997,7 +1023,17 @@ posts.post("/:id", async (c) => {
 		postInput.tagIds,
 		postInput.newTagNames,
 	);
-	const slug = await resolveUniquePostSlug(db, postInput.slug, id);
+	// 从公开切换为匿名且未更换后缀时，强制生成随机短码以作废旧公开路径
+	const baseSlug =
+		!existing.isUnlisted &&
+		postInput.isUnlisted &&
+		postInput.slug === existing.slug
+			? generateRandomPostShortKey(8)
+			: postInput.slug;
+	const slug = await resolveUniquePostSlug(db, baseSlug, id);
+	const unlistedCommentKey =
+		existing.unlistedCommentKey ||
+		(postInput.isUnlisted ? generateRandomPostShortKey(10) : null);
 
 	await db
 		.update(blogPosts)
@@ -1020,6 +1056,8 @@ posts.post("/:id", async (c) => {
 			backgroundPositionY: postInput.backgroundPositionY,
 			isPinned: postInput.isPinned,
 			pinnedOrder: postInput.pinnedOrder,
+			isUnlisted: postInput.isUnlisted,
+			unlistedCommentKey,
 			metaTitle: postInput.metaTitle,
 			metaDescription: postInput.metaDescription,
 			metaKeywords: postInput.metaKeywords,
@@ -1040,13 +1078,15 @@ posts.post("/:id", async (c) => {
 		);
 	}
 
-	const wasPublic = isPostPublic(existing.status, existing.publishAt);
-	const willBePublic = isPostPublic(postInput.status, publishAt);
-	if (wasPublic || willBePublic) {
+	const wasPublicListed =
+		isPostPublic(existing.status, existing.publishAt) && !existing.isUnlisted;
+	const willBePublicListed =
+		isPostPublic(postInput.status, publishAt) && !postInput.isUnlisted;
+	if (wasPublicListed || willBePublicListed) {
 		await triggerDeployHook(c.env, {
 			event: "post-updated",
 			postId: id,
-			postSlug: slug,
+			postSlug: postInput.isUnlisted ? existing.slug : slug,
 			postStatus: postInput.status,
 		});
 	}
@@ -1058,10 +1098,11 @@ posts.post("/:id", async (c) => {
 			mode: "saved",
 			id,
 			slug,
+			isUnlisted: postInput.isUnlisted,
 			status: postInput.status,
 			publishedAt,
 			editUrl,
-			viewUrl: `/blog/${encodeRouteParam(slug)}`,
+			viewUrl: buildPostPublicPath(slug, postInput.isUnlisted),
 			reloadRequired: Boolean(
 				postInput.newCategoryName || postInput.newTagNames.length > 0,
 			),
@@ -1088,12 +1129,17 @@ posts.post("/:id/delete", async (c) => {
 			slug: blogPosts.slug,
 			status: blogPosts.status,
 			publishAt: blogPosts.publishAt,
+			isUnlisted: blogPosts.isUnlisted,
 		})
 		.from(blogPosts)
 		.where(eq(blogPosts.id, id))
 		.limit(1);
 	await db.delete(blogPosts).where(eq(blogPosts.id, id));
-	if (existing && isPostPublic(existing.status, existing.publishAt)) {
+	if (
+		existing &&
+		!existing.isUnlisted &&
+		isPostPublic(existing.status, existing.publishAt)
+	) {
 		await triggerDeployHook(c.env, {
 			event: "post-deleted",
 			postId: id,
@@ -1122,6 +1168,7 @@ posts.post("/:id/cancel-schedule", async (c) => {
 			slug: blogPosts.slug,
 			status: blogPosts.status,
 			publishAt: blogPosts.publishAt,
+			isUnlisted: blogPosts.isUnlisted,
 		})
 		.from(blogPosts)
 		.where(eq(blogPosts.id, id))
@@ -1136,7 +1183,11 @@ posts.post("/:id/cancel-schedule", async (c) => {
 			updatedAt: now,
 		})
 		.where(and(eq(blogPosts.id, id), eq(blogPosts.status, "scheduled")));
-	if (existing && isPostPublic(existing.status, existing.publishAt)) {
+	if (
+		existing &&
+		!existing.isUnlisted &&
+		isPostPublic(existing.status, existing.publishAt)
+	) {
 		await triggerDeployHook(c.env, {
 			event: "post-schedule-cancelled",
 			postId: id,

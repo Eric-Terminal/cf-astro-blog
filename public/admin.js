@@ -2,6 +2,11 @@ const slugInput = document.getElementById("slug");
 const titleInput = document.getElementById("title");
 const tagIdsInput = document.getElementById("tagIds");
 const slugPreview = document.querySelector("[data-slug-preview]");
+const slugPrefix = document.querySelector("[data-slug-prefix]");
+const slugRandomizeButton = document.querySelector("[data-slug-randomize]");
+const isUnlistedCheckbox = document.getElementById("isUnlisted");
+const isPinnedCheckbox = document.getElementById("isPinned");
+const pinnedOrderWrap = document.querySelector("[data-pinned-order-wrap]");
 const categorySelect = document.getElementById("categoryId");
 const newCategoryWrap = document.querySelector("[data-new-category-wrap='true']");
 const newCategoryInput = document.getElementById("newCategoryName");
@@ -761,20 +766,68 @@ function resolveEditorPostMediaScope() {
 	return "draft";
 }
 
+function generateClientShortSlug(length = 8) {
+	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+	const safeLength = Math.max(4, Math.min(32, Math.trunc(length)));
+	const bytes = new Uint8Array(safeLength);
+	crypto.getRandomValues(bytes);
+	let result = "";
+	for (const byte of bytes) {
+		result += alphabet[byte % alphabet.length];
+	}
+	return result;
+}
+
+function isUnlistedChecked() {
+	return (
+		isUnlistedCheckbox instanceof HTMLInputElement && isUnlistedCheckbox.checked
+	);
+}
+
+function syncUnlistedPinnedState() {
+	const unlisted = isUnlistedChecked();
+	if (isPinnedCheckbox instanceof HTMLInputElement) {
+		if (unlisted) {
+			isPinnedCheckbox.checked = false;
+			isPinnedCheckbox.disabled = true;
+		} else {
+			isPinnedCheckbox.disabled = false;
+		}
+	}
+
+	if (pinnedOrderWrap instanceof HTMLElement) {
+		const showPinnedOrder =
+			!unlisted &&
+			isPinnedCheckbox instanceof HTMLInputElement &&
+			isPinnedCheckbox.checked;
+		pinnedOrderWrap.classList.toggle("is-hidden", !showPinnedOrder);
+	}
+}
+
 function updateSlugPreview() {
+	const unlisted = isUnlistedChecked();
+	if (slugPrefix instanceof HTMLElement) {
+		slugPrefix.textContent = unlisted ? "/blog/u/" : "/blog/";
+	}
+
 	if (!(slugPreview instanceof HTMLElement)) {
 		return;
 	}
 
+	const emptyText = unlisted ? "随机生成" : "自动生成";
 	if (!(slugInput instanceof HTMLInputElement)) {
-		slugPreview.textContent = "自动生成";
+		slugPreview.textContent = emptyText;
 		return;
 	}
 
-	slugPreview.textContent = slugInput.value.trim() || "自动生成";
+	slugPreview.textContent = slugInput.value.trim() || emptyText;
 }
 
 function updateSlugFromTitle() {
+	if (isUnlistedChecked()) {
+		return;
+	}
+
 	if (!(titleInput instanceof HTMLInputElement)) {
 		return;
 	}
@@ -850,6 +903,7 @@ function collectEditorDraftValues() {
 		excerpt: getEditorFieldValue("excerpt"),
 		content: getEditorFieldValue("content"),
 		status: getEditorFieldValue("status") || "draft",
+		isUnlisted: isUnlistedChecked(),
 		publishAt: getEditorFieldValue("publishAt"),
 		publishedAt: getEditorFieldValue("publishedAt"),
 		categoryId: getEditorFieldValue("categoryId"),
@@ -887,6 +941,7 @@ function isEditorDraftPristine(values) {
 		!values.excerpt.trim() &&
 		!values.content.trim() &&
 		(values.status || "draft") === "draft" &&
+		!values.isUnlisted &&
 		!values.publishAt.trim() &&
 		!values.publishedAt.trim() &&
 		!values.categoryId.trim() &&
@@ -916,6 +971,7 @@ function normalizeEditorDraftValues(raw) {
 		excerpt: String(raw?.excerpt ?? ""),
 		content: String(raw?.content ?? ""),
 		status: String(raw?.status ?? "draft"),
+		isUnlisted: Boolean(raw?.isUnlisted),
 		publishAt: String(raw?.publishAt ?? ""),
 		publishedAt: String(raw?.publishedAt ?? ""),
 		categoryId: String(raw?.categoryId ?? ""),
@@ -1225,6 +1281,9 @@ function applyEditorDraftValues(values) {
 	isApplyingEditorDraft = true;
 
 	for (const [key, value] of Object.entries(normalized)) {
+		if (key === "isUnlisted") {
+			continue;
+		}
 		const element = document.getElementById(key);
 		if (
 			element instanceof HTMLInputElement ||
@@ -1233,6 +1292,10 @@ function applyEditorDraftValues(values) {
 		) {
 			element.value = value;
 		}
+	}
+
+	if (isUnlistedCheckbox instanceof HTMLInputElement) {
+		isUnlistedCheckbox.checked = Boolean(normalized.isUnlisted);
 	}
 
 	const selectedTagIds = new Set(
@@ -1258,6 +1321,7 @@ function applyEditorDraftValues(values) {
 	syncScheduleFieldVisibility();
 	syncPublishedDateFieldVisibility();
 	syncPostBackgroundModeVisibility();
+	syncUnlistedPinnedState();
 	updateSlugPreview();
 	syncEditorCoverPreviewFromKey();
 	syncEditorPostBackgroundPreviewFromKey();
@@ -1399,6 +1463,52 @@ slugInput?.addEventListener("input", () => {
 		}
 		updateSlugPreview();
 	}
+});
+
+isUnlistedCheckbox?.addEventListener("change", () => {
+	const unlisted = isUnlistedChecked();
+	syncUnlistedPinnedState();
+
+	if (slugInput instanceof HTMLInputElement) {
+		if (unlisted) {
+			const shouldAutoGenerateRandomSlug =
+				!slugInput.value.trim() ||
+				slugInput.dataset.manual !== "true" ||
+				(slugInput.dataset.initialUnlisted !== "true" &&
+					slugInput.value === (slugInput.dataset.initialSlug || ""));
+			if (shouldAutoGenerateRandomSlug) {
+				slugInput.dataset.previousPublicSlug = slugInput.value;
+				const randomSlug = generateClientShortSlug(8);
+				slugInput.value = randomSlug;
+				slugInput.dataset.manual = "true";
+				slugInput.dataset.autoGeneratedUnlistedSlug = randomSlug;
+			}
+		} else if (
+			slugInput.dataset.autoGeneratedUnlistedSlug &&
+			slugInput.value === slugInput.dataset.autoGeneratedUnlistedSlug
+		) {
+			slugInput.value = slugInput.dataset.previousPublicSlug || "";
+			delete slugInput.dataset.autoGeneratedUnlistedSlug;
+			if (!slugInput.value) {
+				slugInput.dataset.manual = "false";
+				updateSlugFromTitle();
+			}
+		}
+	}
+
+	updateSlugPreview();
+	scheduleEditorDraftSave();
+});
+
+slugRandomizeButton?.addEventListener("click", () => {
+	if (!(slugInput instanceof HTMLInputElement)) {
+		return;
+	}
+	slugInput.value = generateClientShortSlug(8);
+	slugInput.dataset.manual = "true";
+	delete slugInput.dataset.autoGeneratedUnlistedSlug;
+	updateSlugPreview();
+	scheduleEditorDraftSave();
 });
 
 for (const checkbox of document.querySelectorAll("input[data-tag-checkbox='true']")) {
@@ -2184,6 +2294,7 @@ contentTextarea?.addEventListener("paste", (event) => {
 	void handleEditorImageUpload(file);
 });
 
+syncUnlistedPinnedState();
 updateSlugPreview();
 syncMarkdownPreview();
 if (slugInput instanceof HTMLInputElement && !slugInput.value) {

@@ -1,5 +1,5 @@
+import { buildPostPublicPath } from "@/lib/public-content";
 import {
-	encodeRouteParam,
 	escapeAttribute,
 	escapeHtml,
 	getPostStatusLabel,
@@ -33,6 +33,7 @@ interface DashboardData {
 		slug: string;
 		status: string;
 		isPinned?: boolean;
+		isUnlisted?: boolean;
 		viewCount: number | null;
 		createdAt: string;
 	}>;
@@ -163,8 +164,8 @@ export function dashboardPage(data: DashboardData, csrfToken: string): string {
 						<tr>
 							<td>
 								<div class="post-row-title-wrap">
-									<a href="/api/admin/posts/${post.id}/edit">${escapeHtml(post.title)}${post.isPinned ? ` <span class="badge badge-scheduled" style="margin-left: 0.35rem;">置顶</span>` : ""}</a>
-									<span class="post-row-slug">/blog/${escapeHtml(post.slug)}</span>
+									<a href="/api/admin/posts/${post.id}/edit">${escapeHtml(post.title)}${post.isPinned ? ` <span class="badge badge-scheduled" style="margin-left: 0.35rem;">置顶</span>` : ""}${post.isUnlisted ? ` <span class="badge badge-draft" style="margin-left: 0.35rem;">匿名</span>` : ""}</a>
+									<span class="post-row-slug">${post.isUnlisted ? "/blog/u/" : "/blog/"}${escapeHtml(post.slug)}</span>
 								</div>
 							</td>
 							<td><span class="badge badge-${normalizeDisplayStatus(post.status)}">${escapeHtml(getPostStatusLabel(post.status))}</span></td>
@@ -172,7 +173,7 @@ export function dashboardPage(data: DashboardData, csrfToken: string): string {
 							<td>${renderLocalTime(post.createdAt)}</td>
 							<td class="table-actions">
 								<a href="/api/admin/posts/${post.id}/edit" class="btn btn-sm">编辑</a>
-								<a href="/blog/${encodeRouteParam(post.slug)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">查看</a>
+								<a href="${escapeAttribute(buildPostPublicPath(post.slug, Boolean(post.isUnlisted)))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">查看</a>
 							</td>
 						</tr>`,
 							)

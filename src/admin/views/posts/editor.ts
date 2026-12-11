@@ -1,7 +1,7 @@
 import type { BlogCategory, BlogPost, BlogTag } from "@/db/schema";
 import { getAllowedMediaAcceptValue } from "@/lib/media";
+import { buildPostPublicPath } from "@/lib/public-content";
 import {
-	encodeRouteParam,
 	escapeAttribute,
 	escapeHtml,
 	escapeTextarea,
@@ -98,6 +98,7 @@ export function postEditorPage(data: EditorData): string {
 	const featuredImageAlt = post?.featuredImageAlt || "";
 	const featuredImageUrl = featuredImageKey ? `/media/${featuredImageKey}` : "";
 	const isPinned = Boolean(post?.isPinned);
+	const isUnlisted = Boolean(post?.isUnlisted);
 	const pinnedOrderValue =
 		typeof post?.pinnedOrder === "number" && post.pinnedOrder > 0
 			? String(post.pinnedOrder)
@@ -162,7 +163,7 @@ export function postEditorPage(data: EditorData): string {
 			<div class="page-actions" data-editor-page-actions>
 				${
 					isEdit && post?.slug
-						? `<a href="/blog/${encodeRouteParam(post.slug)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm" data-editor-view-link>查看前台文章</a>`
+						? `<a href="${escapeAttribute(buildPostPublicPath(post.slug, isUnlisted))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm" data-editor-view-link>查看前台文章</a>`
 						: ""
 				}
 				<a href="/api/admin/posts" class="btn btn-sm">返回列表</a>
@@ -217,7 +218,10 @@ export function postEditorPage(data: EditorData): string {
 
 					<div class="editor-doc-meta-grid">
 						<div class="form-group">
-							<label for="slug">访问路径</label>
+							<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.35rem;">
+								<label for="slug" style="margin-bottom: 0;">访问路径</label>
+								<button type="button" class="btn btn-xs" data-slug-randomize="true">随机后缀</button>
+							</div>
 							<input
 								type="text"
 								id="slug"
@@ -227,8 +231,10 @@ export function postEditorPage(data: EditorData): string {
 								maxlength="120"
 								placeholder="留空自动生成"
 								data-manual="${isEdit ? "true" : "false"}"
+								data-initial-slug="${escapeAttribute(post?.slug || "")}"
+								data-initial-unlisted="${isUnlisted ? "true" : "false"}"
 							/>
-							<p class="form-help">/blog/<span data-slug-preview>${escapeHtml(post?.slug || "自动生成")}</span>（支持中文，自动 URL 编码）</p>
+							<p class="form-help"><span data-slug-prefix>${isUnlisted ? "/blog/u/" : "/blog/"}</span><span data-slug-preview>${escapeHtml(post?.slug || (isUnlisted ? "随机生成" : "自动生成"))}</span>（支持自定义后缀与中文，自动 URL 编码）</p>
 						</div>
 
 						<div class="form-group">
@@ -346,20 +352,35 @@ export function postEditorPage(data: EditorData): string {
 						</div>
 
 						<div class="form-group form-group-tight">
+							<label for="isUnlisted" class="checkbox-row-label">
+								<input
+									type="checkbox"
+									id="isUnlisted"
+									name="isUnlisted"
+									value="1"
+									${isUnlisted ? "checked" : ""}
+								/>
+								匿名模式（仅持链接可见）
+							</label>
+							<p class="form-help">使用 /blog/u/ 独立路径，不进入首页、归档、搜索、RSS 与站点地图。</p>
+						</div>
+
+						<div class="form-group form-group-tight">
 							<label for="isPinned" class="checkbox-row-label">
 								<input
 									type="checkbox"
 									id="isPinned"
 									name="isPinned"
 									value="1"
-									${isPinned ? "checked" : ""}
+									${!isUnlisted && isPinned ? "checked" : ""}
+									${isUnlisted ? "disabled" : ""}
 								/>
 								首页置顶文章
 							</label>
 							<p class="form-help">勾选后固定展示在首页精选区域。</p>
 						</div>
 
-						<div class="form-group ${isPinned ? "" : "is-hidden"}" data-pinned-order-wrap style="margin-top: 0.65rem; margin-bottom: 0;">
+						<div class="form-group ${!isUnlisted && isPinned ? "" : "is-hidden"}" data-pinned-order-wrap style="margin-top: 0.65rem; margin-bottom: 0;">
 							<label for="pinnedOrder">置顶顺序</label>
 							<input
 								type="number"

@@ -1,5 +1,5 @@
+import { buildPostPublicPath } from "@/lib/public-content";
 import {
-	encodeRouteParam,
 	escapeAttribute,
 	escapeHtml,
 	getPostStatusLabel,
@@ -14,6 +14,7 @@ interface PostRow {
 	status: string;
 	isPinned: boolean;
 	pinnedOrder: number;
+	isUnlisted?: boolean;
 	publishedAt: string | null;
 	viewCount: number | null;
 	createdAt: string;
@@ -114,6 +115,7 @@ export function postsListPage(
 			(p) => normalizeDisplayStatus(p.status) === "scheduled",
 		).length,
 		pinned: posts.filter((p) => p.isPinned).length,
+		unlisted: posts.filter((p) => Boolean(p.isUnlisted)).length,
 	};
 	const unusedCategories = categories.filter((c) => c.postCount === 0).length;
 	const unusedTags = tags.filter((t) => t.postCount === 0).length;
@@ -141,6 +143,7 @@ export function postsListPage(
 						<button type="button" class="filter-tab" data-post-status-tab="draft">草稿<span class="filter-tab-count">${counts.draft}</span></button>
 						<button type="button" class="filter-tab" data-post-status-tab="scheduled">定时<span class="filter-tab-count">${counts.scheduled}</span></button>
 						<button type="button" class="filter-tab" data-post-status-tab="pinned">置顶<span class="filter-tab-count">${counts.pinned}</span></button>
+						<button type="button" class="filter-tab" data-post-status-tab="unlisted">匿名<span class="filter-tab-count">${counts.unlisted}</span></button>
 					</div>
 					<div class="admin-filter-controls">
 						<select class="form-select admin-filter-select" data-post-category-filter aria-label="按分类筛选">
@@ -173,13 +176,14 @@ export function postsListPage(
 						data-post-row
 						data-post-status="${escapeAttribute(displayStatus)}"
 						data-post-pinned="${post.isPinned ? "true" : "false"}"
+						data-post-unlisted="${post.isUnlisted ? "true" : "false"}"
 						data-post-category="${escapeAttribute(post.categoryName || "")}"
 						data-post-search="${escapeAttribute(searchBlob)}"
 					>
 						<td>
 							<div class="post-row-title-wrap">
-								<a href="/api/admin/posts/${post.id}/edit">${escapeHtml(post.title)}</a>
-								<span class="post-row-slug">/blog/${escapeHtml(post.slug)}</span>
+								<a href="/api/admin/posts/${post.id}/edit">${escapeHtml(post.title)}${post.isUnlisted ? ` <span class="badge badge-draft" style="margin-left: 0.35rem;">匿名</span>` : ""}</a>
+								<span class="post-row-slug">${post.isUnlisted ? "/blog/u/" : "/blog/"}${escapeHtml(post.slug)}</span>
 							</div>
 						</td>
 						<td>${escapeHtml(post.categoryName || "-")}</td>
@@ -189,7 +193,7 @@ export function postsListPage(
 						<td>${renderLocalTime(post.publishedAt || post.createdAt)}</td>
 						<td class="table-actions">
 							<a href="/api/admin/posts/${post.id}/edit" class="btn btn-sm">编辑</a>
-							<a href="/blog/${encodeRouteParam(post.slug)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">查看</a>
+							<a href="${escapeAttribute(buildPostPublicPath(post.slug, Boolean(post.isUnlisted)))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">查看</a>
 							${
 								displayStatus === "scheduled"
 									? `<form method="post" action="/api/admin/posts/${post.id}/cancel-schedule" data-confirm-message="${escapeAttribute("确认取消这篇文章的定时发布吗？")}">

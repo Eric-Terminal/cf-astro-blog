@@ -76,6 +76,7 @@ dashboard.get("/", async (c) => {
 				slug: blogPosts.slug,
 				status: blogPosts.status,
 				isPinned: blogPosts.isPinned,
+				isUnlisted: blogPosts.isUnlisted,
 				viewCount: blogPosts.viewCount,
 				createdAt: blogPosts.createdAt,
 			})
