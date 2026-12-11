@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { siteConfig } from "@/lib/types";
 
-const disallowPaths = ["/api/auth", "/api/admin", "/admin"];
+const disallowPaths = ["/api/auth", "/api/admin", "/admin", "/blog/u/"];
 
 export const GET: APIRoute = () => {
 	const content = [

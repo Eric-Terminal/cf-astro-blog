@@ -81,7 +81,7 @@ const rawSlug = Astro.params.slug ?? "";
 const slug = sanitizeSlug(decodeRouteParam(rawSlug));
 
 if (!slug) {
-	return Astro.redirect("/blog");
+	return Astro.rewrite("/404");
 }
 
 let post: {
@@ -171,12 +171,12 @@ try {
 		})();
 	}
 } catch {
-	// D1 未绑定或瞬时异常时回退到重定向，并禁止缓存该临时跳转
+	// D1 未绑定或瞬时异常时回退到 404 页面，并禁止缓存该异常响应
 	Astro.response.headers.set("Cache-Control", "no-store");
 }
 
 if (!post) {
-	return Astro.redirect("/blog");
+	return Astro.rewrite("/404");
 }
 
 const { html: htmlContent, toc } = await renderSafeMarkdownWithToc(

@@ -20,6 +20,8 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	unlisted?: boolean;
+	giscusBacklink?: string;
 	siteAppearance?: SiteAppearance;
 	backgroundOverride?: {
 		imageKey: string;
@@ -49,6 +51,8 @@ const {
 	description,
 	image,
 	canonicalUrl,
+	unlisted = false,
+	giscusBacklink,
 	siteAppearance: providedSiteAppearance,
 	backgroundOverride,
 } = Astro.props;
@@ -125,6 +129,8 @@ const resolvedDescription =
 			description={resolvedDescription}
 			image={image}
 			canonicalUrl={canonicalUrl}
+			unlisted={unlisted}
+			giscusBacklink={giscusBacklink}
 		/>
 		<script is:inline src="/local-time.js"></script>
 		<script is:inline src="/theme.js"></script>

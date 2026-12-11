@@ -1,8 +1,10 @@
 ---
 import CommentsPanel from "@/components/CommentsPanel.astro";
 import { formatDate } from "@/lib/format";
+import { formatUnlistedGiscusTerm } from "@/lib/public-content";
 import type { MarkdownTocItem } from "@/lib/security";
 import type { SiteAppearance } from "@/lib/site-appearance";
+import { siteConfig } from "@/lib/types";
 import Base from "./Base.astro";
 
 interface Props {
@@ -11,6 +13,8 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	unlisted?: boolean;
+	unlistedCommentKey?: string;
 	siteAppearance?: SiteAppearance;
 	publishedAt?: string;
 	authorName?: string;
@@ -39,6 +43,8 @@ const {
 	description,
 	image,
 	canonicalUrl,
+	unlisted = false,
+	unlistedCommentKey,
 	siteAppearance,
 	publishedAt,
 	authorName,
@@ -96,6 +102,13 @@ const tocEntries = (toc ?? [])
 	}))
 	.filter((item) => item.id && item.text);
 const hasToc = tocEntries.length > 0;
+// 匿名模式将 Giscus 回链固定到博客首页，并以随机代号作为 Discussion 标题以防信息外泄
+const giscusBacklink = unlisted
+	? `${siteConfig.url.replace(/\/+$/u, "")}/`
+	: undefined;
+const unlistedTerm = unlisted
+	? formatUnlistedGiscusTerm(unlistedCommentKey?.trim() || slug)
+	: undefined;
 ---
 
 <Base
@@ -103,6 +116,8 @@ const hasToc = tocEntries.length > 0;
 	description={description}
 	image={image}
 	canonicalUrl={canonicalUrl}
+	unlisted={unlisted}
+	giscusBacklink={giscusBacklink}
 	siteAppearance={siteAppearance}
 	backgroundOverride={backgroundOverride}
 >
@@ -259,7 +274,12 @@ const hasToc = tocEntries.length > 0;
 				</footer>
 
 				<div class="article-comments-card">
-					<CommentsPanel />
+					<CommentsPanel
+						mapping={unlisted ? "specific" : undefined}
+						term={unlistedTerm}
+						strict={unlisted ? true : undefined}
+						anonymous={unlisted}
+					/>
 				</div>
 			</div>
 		</div>

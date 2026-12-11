@@ -1,5 +1,6 @@
 ---
 import { ClientRouter } from "astro:transitions";
+import { UNLISTED_ROBOTS_DIRECTIVE } from "@/lib/public-content";
 import { siteConfig } from "@/lib/types";
 
 interface Props {
@@ -7,6 +8,10 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	unlisted?: boolean;
+	noindex?: boolean;
+	noReferrer?: boolean;
+	giscusBacklink?: string;
 }
 
 const {
@@ -14,11 +19,21 @@ const {
 	description = siteConfig.description,
 	image,
 	canonicalUrl,
+	unlisted = false,
+	noindex = false,
+	noReferrer = false,
+	giscusBacklink,
 } = Astro.props;
 
 const fullTitle =
 	title === siteConfig.name ? title : `${title} · ${siteConfig.name}`;
-const resolvedUrl = canonicalUrl || Astro.url.href;
+// 匿名模式未显式指定 canonicalUrl 时不输出规范链接与 og:url，防止泄露公开地址
+const resolvedUrl = unlisted
+	? canonicalUrl?.trim() || ""
+	: canonicalUrl || Astro.url.href;
+const shouldNoindex = Boolean(noindex || unlisted);
+const shouldNoReferrer = Boolean(noReferrer || unlisted);
+const resolvedGiscusBacklink = giscusBacklink?.trim() || "";
 const siteLogoUrl = "https://assets.ericterminal.com/logo-transparent.png";
 ---
 
@@ -27,21 +42,24 @@ const siteLogoUrl = "https://assets.ericterminal.com/logo-transparent.png";
 <meta name="generator" content={Astro.generator} />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f7f9" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090c10" />
+{shouldNoindex && <meta name="robots" content={UNLISTED_ROBOTS_DIRECTIVE} />}
+{shouldNoReferrer && <meta name="referrer" content="no-referrer" />}
+{resolvedGiscusBacklink && <meta name="giscus:backlink" content={resolvedGiscusBacklink} />}
 <ClientRouter />
 
 <title>{fullTitle}</title>
 <meta name="description" content={description} />
-<link rel="canonical" href={resolvedUrl} />
+{resolvedUrl && <link rel="canonical" href={resolvedUrl} />}
 
 <link rel="icon" type="image/png" href={siteLogoUrl} />
 <link rel="apple-touch-icon" href={siteLogoUrl} />
 <link rel="sitemap" href="/sitemap.xml" />
 <link rel="alternate" type="application/rss+xml" title={`${siteConfig.name} RSS`} href="/rss.xml" />
-<link rel="webmention" href="/api/webmention" />
+{!unlisted && <link rel="webmention" href="/api/webmention" />}
 
 <!-- Open Graph -->
 <meta property="og:type" content="website" />
-<meta property="og:url" content={resolvedUrl} />
+{resolvedUrl && <meta property="og:url" content={resolvedUrl} />}
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />
 {image && <meta property="og:image" content={image} />}

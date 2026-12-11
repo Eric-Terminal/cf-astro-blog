@@ -58,6 +58,10 @@ export const blogPosts = sqliteTable(
 			.notNull()
 			.default(false),
 		pinnedOrder: integer("pinned_order").notNull().default(100),
+		isUnlisted: integer("is_unlisted", { mode: "boolean" })
+			.notNull()
+			.default(false),
+		unlistedCommentKey: text("unlisted_comment_key"),
 		metaTitle: text("meta_title"),
 		metaDescription: text("meta_description"),
 		metaKeywords: text("meta_keywords"),
@@ -71,6 +75,11 @@ export const blogPosts = sqliteTable(
 	(table) => [
 		index("posts_slug_idx").on(table.slug),
 		index("posts_status_publish_idx").on(table.status, table.publishAt),
+		index("posts_unlisted_status_idx").on(
+			table.isUnlisted,
+			table.status,
+			table.publishAt,
+		),
 		index("posts_pinned_order_idx").on(
 			table.isPinned,
 			table.pinnedOrder,

@@ -1,6 +1,11 @@
 import { defineMiddleware } from "astro:middleware";
+import { UNLISTED_ROBOTS_DIRECTIVE } from "@/lib/public-content";
 
 const EDGE_CACHE_TTL_SECONDS = 300;
+
+function isUnlistedBlogPath(pathname: string): boolean {
+	return pathname === "/blog/u" || pathname.startsWith("/blog/u/");
+}
 
 function normalizePathname(pathname: string): string {
 	if (!pathname || pathname === "/") {
@@ -11,6 +16,11 @@ function normalizePathname(pathname: string): string {
 }
 
 function resolveEdgeCacheTtl(pathname: string): number {
+	// 匿名文章绝不写入公共边缘缓存，确保后台修改后缀或撤回后立即生效
+	if (isUnlistedBlogPath(pathname)) {
+		return 0;
+	}
+
 	switch (pathname) {
 		case "/":
 		case "/blog":
@@ -82,13 +92,20 @@ function applySecurityHeaders(
 	isAdminPreview: boolean,
 ) {
 	const normalizedPath = normalizePathname(pathname);
+	const unlistedPath = isUnlistedBlogPath(normalizedPath);
 
 	response.headers.set("X-Content-Type-Options", "nosniff");
 	response.headers.set(
 		"X-Frame-Options",
 		isAdminPreview ? "SAMEORIGIN" : "DENY",
 	);
-	response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+	response.headers.set(
+		"Referrer-Policy",
+		unlistedPath ? "no-referrer" : "strict-origin-when-cross-origin",
+	);
+	if (unlistedPath) {
+		response.headers.set("X-Robots-Tag", UNLISTED_ROBOTS_DIRECTIVE);
+	}
 	response.headers.set(
 		"Permissions-Policy",
 		"camera=(), microphone=(), geolocation=()",

@@ -33,11 +33,14 @@ SELECT
 FROM blog_posts p
 LEFT JOIN blog_categories c ON c.id = p.category_id
 WHERE
-	p.status = 'published'
-	OR (
-		p.status = 'scheduled'
-		AND p.publish_at IS NOT NULL
-		AND p.publish_at <= datetime('now')
+	COALESCE(p.is_unlisted, 0) = 0
+	AND (
+		p.status = 'published'
+		OR (
+			p.status = 'scheduled'
+			AND p.publish_at IS NOT NULL
+			AND p.publish_at <= datetime('now')
+		)
 	)
 ORDER BY COALESCE(p.published_at, p.updated_at, p.created_at) DESC;
 `;

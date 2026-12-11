@@ -40,6 +40,46 @@
 		);
 	};
 
+	const ensureAnonymousGiscusBacklink = () => {
+		let backlinkMeta = document.querySelector('meta[name="giscus:backlink"]');
+
+		if (!(backlinkMeta instanceof HTMLMetaElement)) {
+			backlinkMeta = document.createElement("meta");
+			backlinkMeta.name = "giscus:backlink";
+			document.head.appendChild(backlinkMeta);
+		}
+
+		// giscus 会在 backlink 为空时回退到 location.href，因此必须保证非空首页回链
+		if (!backlinkMeta.content.trim()) {
+			backlinkMeta.content = `${window.location.origin}/`;
+		}
+	};
+
+	const hideDescriptionMetas = () => {
+		const savedMetas = Array.from(
+			document.querySelectorAll(
+				'meta[property="og:description"], meta[name="description"]',
+			),
+		)
+			.filter((meta) => meta instanceof HTMLMetaElement)
+			.map((meta) => {
+				const originalContent = meta.content;
+				meta.content = "";
+				return { meta, originalContent };
+			});
+
+		let restored = false;
+		return () => {
+			if (restored) {
+				return;
+			}
+			restored = true;
+			for (const { meta, originalContent } of savedMetas) {
+				meta.content = originalContent;
+			}
+		};
+	};
+
 	const injectGiscus = (panel) => {
 		if (panel.dataset.commentsLoaded === "true") {
 			syncGiscusTheme();
@@ -64,6 +104,10 @@
 			panel.dataset.commentsCategoryId || "",
 		);
 		script.setAttribute("data-mapping", panel.dataset.commentsMapping || "pathname");
+		const commentsTerm = panel.dataset.commentsTerm?.trim() || "";
+		if (commentsTerm) {
+			script.setAttribute("data-term", commentsTerm);
+		}
 		script.setAttribute("data-strict", panel.dataset.commentsStrict || "0");
 		script.setAttribute(
 			"data-reactions-enabled",
@@ -75,6 +119,15 @@
 		);
 		script.setAttribute("data-lang", panel.dataset.commentsLang || "zh-CN");
 		script.setAttribute("data-theme", resolveGiscusTheme());
+
+		// 匿名模式下同步隐藏页面摘要并兜底回链，避免 giscus 客户端脚本把原文信息写入 Discussion
+		if (panel.dataset.commentsAnonymous === "true") {
+			ensureAnonymousGiscusBacklink();
+			const restoreDescriptionMetas = hideDescriptionMetas();
+			script.addEventListener("load", restoreDescriptionMetas, { once: true });
+			script.addEventListener("error", restoreDescriptionMetas, { once: true });
+		}
+
 		host.innerHTML = "";
 		host.appendChild(script);
 		panel.dataset.commentsLoaded = "true";

@@ -2,7 +2,7 @@
 import Base from "@/layouts/Base.astro";
 
 Astro.response.status = 404;
-const missingPath = Astro.url.pathname || "/";
+const missingPath = Astro.originPathname || Astro.url.pathname || "/";
 ---
 
 <Base title="404 - 页面不存在" description="页面不存在，不过你可以试试这个终端彩蛋。">

@@ -1,7 +1,18 @@
 ---
-import { siteConfig } from "@/lib/types";
+import { type CommentConfig, siteConfig } from "@/lib/types";
+
+interface Props {
+	mapping?: CommentConfig["mapping"];
+	term?: string;
+	strict?: boolean;
+	anonymous?: boolean;
+}
 
 const commentsConfig = siteConfig.comments;
+const resolvedMapping = Astro.props.mapping || commentsConfig.mapping;
+const resolvedTerm = Astro.props.term?.trim() || "";
+const resolvedStrict = Astro.props.strict ?? commentsConfig.strict;
+const isAnonymous = Boolean(Astro.props.anonymous);
 const isCommentConfigReady = Boolean(
 	commentsConfig.repo &&
 		commentsConfig.repoId &&
@@ -19,8 +30,10 @@ const isCommentConfigReady = Boolean(
 	data-comments-repo-id={commentsConfig.repoId}
 	data-comments-category={commentsConfig.category}
 	data-comments-category-id={commentsConfig.categoryId}
-	data-comments-mapping={commentsConfig.mapping}
-	data-comments-strict={commentsConfig.strict ? "1" : "0"}
+	data-comments-mapping={resolvedMapping}
+	data-comments-term={resolvedTerm || undefined}
+	data-comments-strict={resolvedStrict ? "1" : "0"}
+	data-comments-anonymous={isAnonymous ? "true" : "false"}
 	data-comments-reactions-enabled={commentsConfig.reactionsEnabled ? "1" : "0"}
 	data-comments-input-position={commentsConfig.inputPosition}
 	data-comments-lang={commentsConfig.lang}
