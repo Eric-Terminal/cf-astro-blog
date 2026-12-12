@@ -9,6 +9,7 @@ import {
 	buildBackgroundImageUrl,
 	DEFAULT_SITE_APPEARANCE,
 	getSiteAppearance,
+	resolveEffectivePrimaryDomain,
 	resolveSiteDescriptionFromAppearance,
 	type SiteAppearance,
 } from "@/lib/site-appearance";
@@ -116,6 +117,10 @@ const surfaceStyle = `--hero-card-opacity: ${siteAppearance.heroCardOpacity}; --
 const resolvedDescription =
 	description ??
 	resolveSiteDescriptionFromAppearance(siteAppearance, siteConfig.description);
+const { host: primaryDomainHost } = resolveEffectivePrimaryDomain(
+	siteAppearance,
+	env?.SITE_URL,
+);
 ---
 
 <!doctype html>
@@ -129,6 +134,7 @@ const resolvedDescription =
 			description={resolvedDescription}
 			image={image}
 			canonicalUrl={canonicalUrl}
+			primaryDomainHost={primaryDomainHost}
 			unlisted={unlisted}
 			giscusBacklink={giscusBacklink}
 		/>

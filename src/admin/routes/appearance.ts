@@ -15,7 +15,9 @@ import {
 	getAiSettings,
 	getSiteAppearance,
 	invalidateSiteAppearanceCache,
+	normalizePrimaryDomainHost,
 	resolveAiSettingsWithSecrets,
+	resolveEffectivePrimaryDomain,
 	type SiteNavLink,
 	saveAiSettings,
 	saveSiteAppearance,
@@ -188,6 +190,7 @@ function renderAppearancePage(options: {
 		internalHasSavedKey: boolean;
 		publicHasSavedKey: boolean;
 	};
+	envSiteUrl?: string;
 	alert?: { type: "success" | "error"; message: string };
 }) {
 	const {
@@ -196,6 +199,7 @@ function renderAppearancePage(options: {
 		aiSettings,
 		aiKeySource,
 		aiWebKeyStatus,
+		envSiteUrl,
 		alert,
 	} = options;
 	const backgroundScaleOffset = Math.min(
@@ -242,6 +246,21 @@ function renderAppearancePage(options: {
 		: "留空表示不修改当前 Key";
 	const internalApiDisabled = internalManagedBySecret ? "disabled" : "";
 	const publicApiDisabled = publicManagedBySecret ? "disabled" : "";
+	const envPrimaryHost = normalizePrimaryDomainHost(envSiteUrl);
+	const resolvedPrimary = resolveEffectivePrimaryDomain(settings, envSiteUrl);
+	let primaryDomainHelp: string;
+	switch (resolvedPrimary.source) {
+		case "web-config":
+			primaryDomainHelp = `当前由后台自定义生效：${resolvedPrimary.host}。清空保存后将回退读取环境变量 SITE_URL${envPrimaryHost ? `（${envPrimaryHost}）` : ""}；非主域名访问自动附加 X-Robots-Tag: noindex, nofollow。`;
+			break;
+		case "site-url":
+			primaryDomainHelp = `留空时默认从环境变量 SITE_URL 读取（当前生效：${resolvedPrimary.host}）；非主域名访问自动附加 X-Robots-Tag: noindex, nofollow。`;
+			break;
+		default:
+			primaryDomainHelp =
+				"留空且未配置 SITE_URL 时不限制访问域名；填写后非主域名访问将自动附加 X-Robots-Tag: noindex, nofollow。";
+			break;
+	}
 
 	return `
 		${appearanceStudioStyles}
@@ -853,6 +872,21 @@ function renderAppearancePage(options: {
 								<p class="form-help">关闭后即使携带正确 Bearer，MCP 端点也会直接返回 404。</p>
 							</div>
 						</div>
+						<div class="appearance-content-fieldset">
+							<h3>主域名收录保护</h3>
+							<div class="form-group form-group-tight">
+								<label for="primaryDomain">站点主域名（可选覆盖）</label>
+								<input
+									id="primaryDomain"
+									name="primaryDomain"
+									class="form-input"
+									value="${escapeAttribute(settings.primaryDomain)}"
+									maxlength="240"
+									placeholder="${escapeAttribute(envPrimaryHost || "blog.example.com")}"
+								/>
+								<p class="form-help">${escapeHtml(primaryDomainHelp)}</p>
+							</div>
+						</div>
 					</section>
 				</div>
 
@@ -978,6 +1012,7 @@ appearance.get("/", async (c) => {
 					internalHasSavedKey: Boolean(aiSettings.internal.apiKey.trim()),
 					publicHasSavedKey: Boolean(aiSettings.public.apiKey.trim()),
 				},
+				envSiteUrl: c.env.SITE_URL,
 				alert: getAppearanceAlert(c.req.url),
 			}),
 			{ csrfToken: session.csrfToken },
@@ -996,6 +1031,17 @@ appearance.post("/", async (c) => {
 	if (backgroundImageKey && !sanitizeMediaKey(backgroundImageKey)) {
 		return c.html(
 			renderAppearanceErrorPage(session.csrfToken, "背景图键名格式不合法"),
+			400,
+		);
+	}
+
+	const primaryDomainRaw = getBodyText(body, "primaryDomain").trim();
+	if (primaryDomainRaw && !normalizePrimaryDomainHost(primaryDomainRaw)) {
+		return c.html(
+			renderAppearanceErrorPage(
+				session.csrfToken,
+				"站点主域名格式不合法，请填写有效域名（如 blog.example.com）或完整网址",
+			),
 			400,
 		);
 	}
@@ -1070,6 +1116,7 @@ appearance.post("/", async (c) => {
 		articleSidebarBadge: getBodyText(body, "articleSidebarBadge"),
 		articleSidebarBio: getBodyText(body, "articleSidebarBio"),
 		mcpEnabled: getBodyText(body, "mcpEnabled"),
+		primaryDomain: primaryDomainRaw,
 	});
 	await saveAiSettings(db, {
 		aiInternalEnabled: getBodyText(body, "aiInternalEnabled"),

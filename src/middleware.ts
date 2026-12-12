@@ -1,7 +1,16 @@
 import { defineMiddleware } from "astro:middleware";
+import { env } from "cloudflare:workers";
+import { getDb } from "@/lib/db";
 import { UNLISTED_ROBOTS_DIRECTIVE } from "@/lib/public-content";
+import {
+	DEFAULT_SITE_APPEARANCE,
+	getSiteAppearance,
+	resolveEffectivePrimaryDomain,
+	shouldApplyNonPrimaryRobotsTag,
+} from "@/lib/site-appearance";
 
 const EDGE_CACHE_TTL_SECONDS = 300;
+const NON_PRIMARY_HOST_ROBOTS_DIRECTIVE = "noindex, nofollow";
 
 function isUnlistedBlogPath(pathname: string): boolean {
 	return pathname === "/blog/u" || pathname.startsWith("/blog/u/");
@@ -90,6 +99,7 @@ function applySecurityHeaders(
 	pathname: string,
 	response: Response,
 	isAdminPreview: boolean,
+	isNonPrimaryHost: boolean,
 ) {
 	const normalizedPath = normalizePathname(pathname);
 	const unlistedPath = isUnlistedBlogPath(normalizedPath);
@@ -105,6 +115,16 @@ function applySecurityHeaders(
 	);
 	if (unlistedPath) {
 		response.headers.set("X-Robots-Tag", UNLISTED_ROBOTS_DIRECTIVE);
+	} else if (isNonPrimaryHost) {
+		// 匿名路径已有更严格的指令，不能被非主域名规则降级覆盖
+		if (response.headers.get("X-Robots-Tag") !== UNLISTED_ROBOTS_DIRECTIVE) {
+			response.headers.set("X-Robots-Tag", NON_PRIMARY_HOST_ROBOTS_DIRECTIVE);
+		}
+	} else if (
+		response.headers.get("X-Robots-Tag") === NON_PRIMARY_HOST_ROBOTS_DIRECTIVE
+	) {
+		// 后台切换或清空主域名后命中旧边缘缓存时，立即移除之前缓存的非主域名防收录头
+		response.headers.delete("X-Robots-Tag");
 	}
 	response.headers.set(
 		"Permissions-Policy",
@@ -149,6 +169,20 @@ function applySecurityHeaders(
 export const onRequest = defineMiddleware(async (context, next) => {
 	const isAdminPreview = context.url.searchParams.get("adminPreview") === "1";
 	const pathname = normalizePathname(context.url.pathname);
+	let siteAppearance = DEFAULT_SITE_APPEARANCE;
+	if (env?.DB) {
+		siteAppearance = await getSiteAppearance(getDb(env.DB)).catch(
+			() => DEFAULT_SITE_APPEARANCE,
+		);
+	}
+	const { host: effectivePrimaryHost } = resolveEffectivePrimaryDomain(
+		siteAppearance,
+		env?.SITE_URL,
+	);
+	const isNonPrimaryHost = shouldApplyNonPrimaryRobotsTag(
+		context.url,
+		effectivePrimaryHost,
+	);
 	const shouldUseEdgeCache = canUseEdgeCache({
 		method: context.request.method.toUpperCase(),
 		isAdminPreview,
@@ -166,7 +200,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			if (cachedResponse) {
 				const response = cachedResponse.clone();
 				response.headers.set("X-Edge-Cache", "HIT");
-				applySecurityHeaders(pathname, response, isAdminPreview);
+				applySecurityHeaders(
+					pathname,
+					response,
+					isAdminPreview,
+					isNonPrimaryHost,
+				);
 				return response;
 			}
 		} catch {
@@ -175,7 +214,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 	}
 
 	const response = await next();
-	applySecurityHeaders(pathname, response, isAdminPreview);
+	applySecurityHeaders(pathname, response, isAdminPreview, isNonPrimaryHost);
 
 	if (
 		shouldUseEdgeCache &&

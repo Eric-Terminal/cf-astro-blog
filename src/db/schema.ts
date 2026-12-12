@@ -238,6 +238,7 @@ export const siteAppearanceSettings = sqliteTable("site_appearance_settings", {
 	mcpEnabled: integer("mcp_enabled", { mode: "boolean" })
 		.notNull()
 		.default(true),
+	primaryDomain: text("primary_domain").notNull().default(""),
 	updatedAt: text("updated_at").notNull().default(sql`(datetime('now'))`),
 });
 

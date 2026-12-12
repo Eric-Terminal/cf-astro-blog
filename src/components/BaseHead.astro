@@ -1,6 +1,7 @@
 ---
 import { ClientRouter } from "astro:transitions";
 import { UNLISTED_ROBOTS_DIRECTIVE } from "@/lib/public-content";
+import { buildPrimaryCanonicalUrl } from "@/lib/site-appearance";
 import { siteConfig } from "@/lib/types";
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 	description?: string;
 	image?: string;
 	canonicalUrl?: string;
+	primaryDomainHost?: string;
 	unlisted?: boolean;
 	noindex?: boolean;
 	noReferrer?: boolean;
@@ -19,6 +21,7 @@ const {
 	description = siteConfig.description,
 	image,
 	canonicalUrl,
+	primaryDomainHost = "",
 	unlisted = false,
 	noindex = false,
 	noReferrer = false,
@@ -27,10 +30,10 @@ const {
 
 const fullTitle =
 	title === siteConfig.name ? title : `${title} · ${siteConfig.name}`;
-// 匿名模式未显式指定 canonicalUrl 时不输出规范链接与 og:url，防止泄露公开地址
+// 匿名模式未显式指定 canonicalUrl 时不输出规范链接与 og:url；公开页面默认锁定到生效主域名，防止副域名访问时指回自身
 const resolvedUrl = unlisted
 	? canonicalUrl?.trim() || ""
-	: canonicalUrl || Astro.url.href;
+	: canonicalUrl || buildPrimaryCanonicalUrl(Astro.url, primaryDomainHost);
 const shouldNoindex = Boolean(noindex || unlisted);
 const shouldNoReferrer = Boolean(noReferrer || unlisted);
 const resolvedGiscusBacklink = giscusBacklink?.trim() || "";
