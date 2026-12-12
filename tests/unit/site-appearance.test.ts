@@ -4,15 +4,19 @@ import type { Database } from "../../src/lib/db";
 import {
 	buildBackgroundImageUrl,
 	buildHeroActionLinks,
+	buildPrimaryCanonicalUrl,
 	buildSiteNavLinks,
 	DEFAULT_AI_SETTINGS,
 	DEFAULT_SITE_APPEARANCE,
 	getSiteAppearance,
 	invalidateSiteAppearanceCache,
 	normalizeAiSettingsInput,
+	normalizePrimaryDomainHost,
 	normalizeSiteAppearanceInput,
 	resolveAiSettingsWithSecrets,
+	resolveEffectivePrimaryDomain,
 	resolveSiteDescriptionFromAppearance,
+	shouldApplyNonPrimaryRobotsTag,
 } from "../../src/lib/site-appearance";
 
 function createMockAppearanceDb(
@@ -387,5 +391,166 @@ describe("站点外观设置", () => {
 		assert.equal(second.headerSubtitle, "并发合并副标题");
 
 		invalidateSiteAppearanceCache();
+	});
+
+	test("normalizePrimaryDomainHost 支持域名、URL、IPv4/IPv6 归一化并拒绝非法输入", () => {
+		// 纯域名大小写与末尾点号归一化
+		assert.equal(
+			normalizePrimaryDomainHost("BLOG.EricTerminal.com."),
+			"blog.ericterminal.com",
+		);
+		// 完整 URL 自动剥离协议、端口与路径
+		assert.equal(
+			normalizePrimaryDomainHost("https://blog.example.com:8443/blog/1"),
+			"blog.example.com",
+		);
+		// 支持 IPv4 与 IPv6
+		assert.equal(normalizePrimaryDomainHost("44.128.0.1"), "44.128.0.1");
+		assert.equal(
+			normalizePrimaryDomainHost("https://[2001:db8::1]:443/test"),
+			"[2001:db8::1]",
+		);
+
+		// 拒绝空值、空白字符、非 http/https 协议、带凭据 URL、相对路径与单标签无效主机名
+		assert.equal(normalizePrimaryDomainHost(""), "");
+		assert.equal(normalizePrimaryDomainHost("   "), "");
+		assert.equal(normalizePrimaryDomainHost(null), "");
+		assert.equal(normalizePrimaryDomainHost(undefined), "");
+		assert.equal(normalizePrimaryDomainHost("blog example.com"), "");
+		assert.equal(normalizePrimaryDomainHost("javascript:alert(1)"), "");
+		assert.equal(
+			normalizePrimaryDomainHost("https://user:pass@example.com"),
+			"",
+		);
+		assert.equal(normalizePrimaryDomainHost("/blog"), "");
+		assert.equal(normalizePrimaryDomainHost("invalidhost"), "");
+	});
+
+	test("normalizeSiteAppearanceInput 会归一化 primaryDomain 并在未传或非法时回退空字符串", () => {
+		const normalized = normalizeSiteAppearanceInput({
+			primaryDomain: "https://Custom.Example.org/path",
+		});
+		assert.equal(normalized.primaryDomain, "custom.example.org");
+
+		const omitted = normalizeSiteAppearanceInput({});
+		assert.equal(omitted.primaryDomain, "");
+
+		const invalid = normalizeSiteAppearanceInput({
+			primaryDomain: "javascript:alert(1)",
+		});
+		assert.equal(invalid.primaryDomain, "");
+	});
+
+	test("resolveEffectivePrimaryDomain 按后台配置、SITE_URL、空配置顺序解析主域名", () => {
+		// 优先级 1：后台填了 primaryDomain 时优先采用后台值并覆盖 SITE_URL
+		assert.deepEqual(
+			resolveEffectivePrimaryDomain(
+				{ primaryDomain: "https://Custom.Example.com:8443/blog" },
+				"https://blog.example.com",
+			),
+			{ host: "custom.example.com", source: "web-config" },
+		);
+
+		// 优先级 2：后台留空时自动从 SITE_URL 提取主机名
+		assert.deepEqual(
+			resolveEffectivePrimaryDomain(
+				{ primaryDomain: "" },
+				"https://blog.example.com",
+			),
+			{ host: "blog.example.com", source: "site-url" },
+		);
+		assert.deepEqual(
+			resolveEffectivePrimaryDomain(null, "https://blog.example.com/posts"),
+			{ host: "blog.example.com", source: "site-url" },
+		);
+
+		// 优先级 3：后台与 SITE_URL 均留空或无效时返回 empty
+		assert.deepEqual(resolveEffectivePrimaryDomain({ primaryDomain: "" }, ""), {
+			host: "",
+			source: "empty",
+		});
+		assert.deepEqual(resolveEffectivePrimaryDomain(undefined, undefined), {
+			host: "",
+			source: "empty",
+		});
+	});
+
+	test("shouldApplyNonPrimaryRobotsTag 仅在已配置主域名且请求主机不一致时返回 true", () => {
+		// 主域名有效且请求为主域名（含不同端口或路径）时返回 false
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag(
+				"https://blog.example.com/blog/post",
+				"blog.example.com",
+			),
+			false,
+		);
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag(
+				"https://BLOG.Example.com:8443/about",
+				"blog.example.com",
+			),
+			false,
+		);
+
+		// 请求来自其他绑定域名或 IP 直连时返回 true
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag(
+				"https://callsign.ampr.org/blog/post",
+				"blog.example.com",
+			),
+			true,
+		);
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag(
+				"https://my-blog.workers.dev/",
+				"blog.example.com",
+			),
+			true,
+		);
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag(
+				"http://44.128.1.2/blog/post",
+				"blog.example.com",
+			),
+			true,
+		);
+
+		// 未配置主域名时，任何域名或 IP 访问均返回 false
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag("https://callsign.ampr.org/blog/post", ""),
+			false,
+		);
+		assert.equal(
+			shouldApplyNonPrimaryRobotsTag("http://44.128.1.2/blog/post", ""),
+			false,
+		);
+	});
+
+	test("buildPrimaryCanonicalUrl 在副域名或 IP 访问时将规范链接指向生效主域名", () => {
+		assert.equal(
+			buildPrimaryCanonicalUrl(
+				"https://callsign.ampr.org/blog/hello",
+				"blog.example.com",
+			),
+			"https://blog.example.com/blog/hello",
+		);
+		assert.equal(
+			buildPrimaryCanonicalUrl(
+				"http://44.128.1.2:8080/blog/hello?page=2#top",
+				"blog.example.com",
+			),
+			"https://blog.example.com/blog/hello?page=2",
+		);
+		assert.equal(
+			buildPrimaryCanonicalUrl(
+				"https://blog.example.com/blog/hello",
+				"blog.example.com",
+			),
+			"https://blog.example.com/blog/hello",
+		);
+		assert.equal(
+			buildPrimaryCanonicalUrl("https://callsign.ampr.org/blog/hello", ""),
+			"https://callsign.ampr.org/blog/hello",
+		);
 	});
 });

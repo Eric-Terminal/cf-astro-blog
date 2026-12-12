@@ -35,10 +35,16 @@ describe("SEO 与订阅输出", () => {
 		assert.match(source, /encodeRouteParam\(post\.slug\)/u);
 	});
 
-	test("基础布局会将外观简介作为默认 description", async () => {
-		const source = await readFile("src/layouts/Base.astro", "utf8");
+	test("基础布局会将外观简介作为默认 description，并将默认规范链接锁定到生效主域名", async () => {
+		const [baseSource, headSource] = await Promise.all([
+			readFile("src/layouts/Base.astro", "utf8"),
+			readFile("src/components/BaseHead.astro", "utf8"),
+		]);
 
-		assert.ok(source.includes("resolveSiteDescriptionFromAppearance"));
-		assert.match(source, /description \?\?/u);
+		assert.ok(baseSource.includes("resolveSiteDescriptionFromAppearance"));
+		assert.ok(baseSource.includes("resolveEffectivePrimaryDomain"));
+		assert.ok(baseSource.includes("primaryDomainHost={primaryDomainHost}"));
+		assert.ok(headSource.includes("buildPrimaryCanonicalUrl"));
+		assert.match(baseSource, /description \?\?/u);
 	});
 });

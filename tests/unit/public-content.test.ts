@@ -613,6 +613,12 @@ describe("源码回归保护", () => {
 			middlewareSource,
 			/response\.headers\.set\("X-Robots-Tag",\s*UNLISTED_ROBOTS_DIRECTIVE\)/u,
 		);
+		assert.match(
+			middlewareSource,
+			/NON_PRIMARY_HOST_ROBOTS_DIRECTIVE\s*=\s*"noindex, nofollow"/u,
+		);
+		assert.match(middlewareSource, /resolveEffectivePrimaryDomain/u);
+		assert.match(middlewareSource, /shouldApplyNonPrimaryRobotsTag/u);
 	});
 
 	test("后台文章创建与编辑支持手动设置发布日期", async () => {
