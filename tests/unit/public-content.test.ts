@@ -636,4 +636,48 @@ describe("源码回归保护", () => {
 		);
 		assert.match(postRouteSource, /publishedAt,/u);
 	});
+
+	test("移动端与窄屏网格容器使用 minmax(0, 1fr) 与 min-width: 0，防止代码块或长文本将正文顶出容器外", async () => {
+		const [
+			globalStyleSource,
+			postLayoutSource,
+			headerSource,
+			homeSource,
+			archiveSource,
+		] = await Promise.all([
+			readFile("src/styles/global.css", "utf8"),
+			readFile("src/layouts/Post.astro", "utf8"),
+			readFile("src/components/Header.astro", "utf8"),
+			readFile("src/pages/index.astro", "utf8"),
+			readFile("src/pages/blog/index.astro", "utf8"),
+		]);
+
+		assert.match(
+			globalStyleSource,
+			/\.site-main\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/u,
+		);
+		assert.match(
+			globalStyleSource,
+			/:not\(pre\)\s*>\s*code\s*\{[^}]*overflow-wrap:\s*anywhere/u,
+		);
+		assert.match(
+			globalStyleSource,
+			/\.prose\s*\{[^}]*min-width:\s*0;[^}]*overflow-wrap:\s*break-word/su,
+		);
+		assert.match(
+			postLayoutSource,
+			/\.article-sheet\s*\{[^}]*min-width:\s*0;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su,
+		);
+		assert.match(
+			postLayoutSource,
+			/\.article-hero\s*\{[^}]*min-width:\s*0;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/su,
+		);
+		assert.doesNotMatch(postLayoutSource, /grid-template-columns:\s*1fr;/u);
+		assert.doesNotMatch(homeSource, /grid-template-columns:\s*1fr;/u);
+		assert.doesNotMatch(archiveSource, /grid-template-columns:\s*1fr;/u);
+		assert.match(
+			headerSource,
+			/:global\(html:not\(\[data-nav-condensed\]\)\)\s+\.nav-reading-pill\s*\{\s*display:\s*none;/u,
+		);
+	});
 });
