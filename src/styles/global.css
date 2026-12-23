@@ -303,7 +303,14 @@ code {
 	border-radius: 6px;
 }
 
+:not(pre) > code {
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
 pre {
+	max-width: 100%;
+	min-width: 0;
 	font-family: var(--font-mono);
 	background-color: var(--code-window-bg);
 	border: 1px solid var(--code-window-border);
@@ -317,6 +324,8 @@ pre code {
 	background: none;
 	border: none;
 	padding: 0;
+	overflow-wrap: normal;
+	word-break: normal;
 }
 
 ::selection {
@@ -336,7 +345,9 @@ pre code {
 
 .site-main {
 	flex: 1;
+	min-width: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	align-content: start;
 	gap: clamp(2.4rem, 4vw, 3.6rem);
 	padding-block: clamp(1.6rem, 3vw, 2.8rem) clamp(3rem, 5vw, 4.5rem);
@@ -779,11 +790,14 @@ body.site-shell-has-background-image .glass-panel::after {
 
 /* 长文阅读层：全站统一使用 Lora + 霞鹜文楷 + Shippori Mincho 文学衬线体系 */
 .prose {
+	width: 100%;
+	min-width: 0;
 	max-width: var(--max-width-prose);
 	font-family: var(--font-serif-body);
 	font-size: 1.05rem;
 	line-height: 1.9;
 	color: var(--color-text-secondary);
+	overflow-wrap: break-word;
 }
 
 .prose > :first-child {
@@ -946,6 +960,8 @@ body.site-shell-has-background-image .glass-panel::after {
 }
 
 .prose pre {
+	max-width: 100%;
+	min-width: 0;
 	padding: 0.95rem 1.1rem;
 	border-radius: var(--radius-card);
 	background: var(--code-window-bg);
@@ -957,6 +973,8 @@ body.site-shell-has-background-image .glass-panel::after {
 }
 
 .prose .prose-code-block {
+	max-width: 100%;
+	min-width: 0;
 	margin-bottom: 1.4rem;
 	border-radius: var(--radius-card);
 	overflow: hidden;
@@ -1056,6 +1074,9 @@ body.site-shell-has-background-image .glass-panel::after {
 }
 
 .prose .prose-code-scroll {
+	max-width: 100%;
+	min-width: 0;
+	overflow-x: auto;
 	background: var(--code-window-bg-soft);
 }
 
@@ -1143,6 +1164,13 @@ body.site-shell-has-background-image .glass-panel::after {
 	.prose {
 		font-size: 1rem;
 		line-height: 1.84;
+	}
+
+	.prose table {
+		display: block;
+		max-width: 100%;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
 	}
 
 	.footer-inner {

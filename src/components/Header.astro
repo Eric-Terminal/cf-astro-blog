@@ -946,6 +946,12 @@ function isLinkActive(href: string) {
 		}
 	}
 
+	@media (max-width: 768px) {
+		:global(html:not([data-nav-condensed])) .nav-reading-pill {
+			display: none;
+		}
+	}
+
 	@media (max-width: 640px) {
 		.site-nav-shell {
 			width: 100%;
@@ -965,8 +971,15 @@ function isLinkActive(href: string) {
 		}
 
 		.nav-links {
+			min-width: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
 			gap: 0.04rem;
 			padding: 0.14rem;
+		}
+
+		.nav-links::-webkit-scrollbar {
+			display: none;
 		}
 
 		.nav-link {

@@ -548,7 +548,7 @@ export const appearanceStudioStyles = `
 
 			@media (max-width: 1040px) {
 				.appearance-grid {
-					grid-template-columns: 1fr;
+					grid-template-columns: minmax(0, 1fr);
 				}
 
 				.appearance-preview-rail {
@@ -563,7 +563,7 @@ export const appearanceStudioStyles = `
 				.appearance-chip-grid,
 				.appearance-link-row,
 				.appearance-stage-deck {
-					grid-template-columns: 1fr;
+					grid-template-columns: minmax(0, 1fr);
 				}
 
 				.appearance-save-bar {

@@ -1915,7 +1915,7 @@ export const adminSharedStyles = `
 
 		@media (max-width: 1080px) {
 			.admin-shell {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 
 			.sidebar {
@@ -1958,11 +1958,11 @@ export const adminSharedStyles = `
 			}
 
 			.editor-grid {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 
 			.markdown-editor-shell {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 
 			.analytics-actions {
@@ -1971,7 +1971,7 @@ export const adminSharedStyles = `
 			}
 
 			.review-card-body {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 
 			.friend-review-summary {
@@ -2046,7 +2046,7 @@ export const adminSharedStyles = `
 			}
 
 			.appearance-inline-grid {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 		}
 ${adminStudioStyles}

@@ -559,12 +559,16 @@ const unlistedTerm = unlisted
 	.article-sheet {
 		--glass-panel-opacity: calc(var(--article-panel-opacity, 14) / 100);
 		--glass-panel-blur: var(--article-panel-blur, 18px);
+		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0;
 	}
 
 	.article-hero {
+		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.45rem;
 		padding: clamp(1.5rem, 1.15rem + 2vw, 2.6rem) clamp(1.5rem, 1.15rem + 2.4vw, 3rem) 1.8rem;
 		border-bottom: 1px solid var(--color-border);
@@ -656,7 +660,9 @@ const unlistedTerm = unlisted
 		max-width: var(--max-width-prose);
 		margin-inline: auto;
 		width: 100%;
+		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.9rem;
 	}
 
@@ -667,12 +673,14 @@ const unlistedTerm = unlisted
 		line-height: 1.22;
 		letter-spacing: -0.024em;
 		color: var(--color-text);
+		overflow-wrap: break-word;
 	}
 
 	.article-summary {
 		font-size: 1.02rem;
 		line-height: 1.75;
 		color: var(--color-text-secondary);
+		overflow-wrap: break-word;
 	}
 
 	.article-byline {
@@ -699,6 +707,7 @@ const unlistedTerm = unlisted
 	.article-body {
 		padding: clamp(1.75rem, 1.25rem + 2vw, 2.75rem) clamp(1.5rem, 1.15rem + 2.4vw, 3rem);
 		width: 100%;
+		min-width: 0;
 	}
 
 	.article-prose {
@@ -706,6 +715,7 @@ const unlistedTerm = unlisted
 	}
 
 	.article-colophon {
+		min-width: 0;
 		padding: 0 clamp(1.5rem, 1.15rem + 2.4vw, 3rem);
 	}
 
@@ -735,6 +745,7 @@ const unlistedTerm = unlisted
 	}
 
 	.article-comments-card {
+		min-width: 0;
 		border-top: 1px solid var(--color-border);
 		padding: 0.45rem clamp(0.65rem, 1vw, 1.5rem) 0.65rem;
 	}
@@ -767,7 +778,7 @@ const unlistedTerm = unlisted
 
 	@media (max-width: 1024px) {
 		.article-shell {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.article-sidebar {
@@ -778,7 +789,7 @@ const unlistedTerm = unlisted
 		}
 
 		.article-sidebar:not(.article-sidebar-with-toc) {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.article-profile,
@@ -802,7 +813,7 @@ const unlistedTerm = unlisted
 
 	@media (max-width: 900px), (orientation: portrait) and (max-width: 1180px) {
 		.article-shell {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.article-sidebar {

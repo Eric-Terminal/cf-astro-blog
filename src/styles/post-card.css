@@ -125,7 +125,9 @@ body.site-shell-has-background-image .post-card.glass-panel {
 }
 
 .post-card-top {
+	min-width: 0;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.68rem;
 }
 
@@ -339,7 +341,7 @@ body.site-shell-has-background-image .post-card.glass-panel {
 
 @media (max-width: 860px) {
 	.post-card-featured.post-card-has-cover {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1rem;
 		padding: 0.95rem;
 	}

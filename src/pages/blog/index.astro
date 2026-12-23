@@ -494,6 +494,7 @@ const totalPages = Math.ceil(totalPosts / limit);
 		line-height: 1.38;
 		letter-spacing: -0.015em;
 		color: var(--color-text);
+		overflow-wrap: anywhere;
 		transition: color var(--transition);
 	}
 
@@ -580,7 +581,7 @@ const totalPages = Math.ceil(totalPosts / limit);
 
 	@media (max-width: 860px) {
 		.archive-hero {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.archive-hero-meta {
@@ -592,7 +593,7 @@ const totalPages = Math.ceil(totalPosts / limit);
 		}
 
 		.chronicle-year-block {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 0.85rem;
 		}
 
@@ -615,7 +616,7 @@ const totalPages = Math.ceil(totalPosts / limit);
 		}
 
 		.chronicle-row {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			gap: 0.45rem;
 			padding-inline: 0.25rem;
 		}
@@ -627,7 +628,7 @@ const totalPages = Math.ceil(totalPosts / limit);
 
 	@media (max-width: 640px) {
 		.pagination {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.pagination .button:last-child,

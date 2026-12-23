@@ -457,6 +457,7 @@ function isInternalHref(href: string) {
 	.hero-masthead-deck,
 	.hero-signal-card,
 	.hero-dispatch {
+		min-width: 0;
 		--glass-panel-opacity: calc(var(--hero-card-opacity, 14) / 100);
 		--glass-panel-blur: var(--hero-card-blur, 18px);
 		transform: perspective(1280px) rotateX(var(--tilt-rotate-x, 0deg))
@@ -885,7 +886,9 @@ function isInternalHref(href: string) {
 	}
 
 	.home-section {
+		min-width: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 1.2rem;
 	}
 
@@ -899,6 +902,7 @@ function isInternalHref(href: string) {
 	}
 
 	.section-head-main {
+		min-width: 0;
 		display: grid;
 		gap: 0.36rem;
 	}
@@ -962,7 +966,7 @@ function isInternalHref(href: string) {
 
 	@media (max-width: 960px) {
 		.home-bento-stage {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.hero-signal-card {
@@ -970,7 +974,7 @@ function isInternalHref(href: string) {
 		}
 
 		.home-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.home-grid[data-masonry-ready="true"] {

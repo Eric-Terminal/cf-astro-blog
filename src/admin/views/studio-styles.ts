@@ -820,13 +820,13 @@ export const adminStudioStyles = `
 			.taxonomy-drawer-grid,
 			.analytics-split-grid,
 			.editor-doc-meta-grid {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 		}
 
 		@media (max-width: 720px) {
 			.dashboard-quick-grid {
-				grid-template-columns: 1fr;
+				grid-template-columns: minmax(0, 1fr);
 			}
 
 			.admin-filter-controls {
