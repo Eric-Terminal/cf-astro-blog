@@ -93,6 +93,7 @@ let post: {
 	content: string;
 	excerpt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: string | null;
 	authorName: string | null;
 	metaTitle: string | null;
 	metaDescription: string | null;
@@ -127,6 +128,7 @@ try {
 				content: blogPosts.content,
 				excerpt: blogPosts.excerpt,
 				publishedAt: blogPosts.publishedAt,
+				publishedDatePrecision: blogPosts.publishedDatePrecision,
 				authorName: blogPosts.authorName,
 				metaTitle: blogPosts.metaTitle,
 				metaDescription: blogPosts.metaDescription,
@@ -224,6 +226,7 @@ const postBackgroundOverride = postBackgroundImageKey
 	canonicalUrl={post.canonicalUrl || undefined}
 	siteAppearance={siteAppearance}
 	publishedAt={post.publishedAt || undefined}
+	publishedDatePrecision={post.publishedDatePrecision}
 	authorName={post.authorName || undefined}
 	categoryName={post.categoryName || undefined}
 	articleSidebarAvatarPath={siteAppearance.articleSidebarAvatarPath || undefined}

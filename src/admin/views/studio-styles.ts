@@ -596,6 +596,59 @@ export const adminStudioStyles = `
 			padding-bottom: 0;
 		}
 
+		.published-date-parts {
+			display: grid;
+			grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) minmax(0, 1fr);
+			gap: 0.42rem;
+			align-items: center;
+		}
+
+		.published-date-part {
+			display: flex;
+			align-items: center;
+			gap: 0.26rem;
+			min-width: 0;
+		}
+
+		.published-date-part .form-input {
+			min-width: 0;
+			padding-inline: 0.45rem;
+			text-align: center;
+			font-variant-numeric: tabular-nums;
+			appearance: textfield;
+			-moz-appearance: textfield;
+		}
+
+		.published-date-part .form-input::-webkit-outer-spin-button,
+		.published-date-part .form-input::-webkit-inner-spin-button {
+			-webkit-appearance: none;
+			margin: 0;
+		}
+
+		.published-date-unit {
+			flex-shrink: 0;
+			font-size: 0.78rem;
+			font-weight: 600;
+			color: var(--text-secondary);
+		}
+
+		.published-time-row {
+			display: flex;
+			align-items: center;
+			gap: 0.55rem;
+			margin-top: 0.48rem;
+		}
+
+		.published-time-row .form-input {
+			width: auto;
+			flex: 0 0 7.6rem;
+			font-variant-numeric: tabular-nums;
+		}
+
+		.published-time-row .form-help {
+			margin: 0;
+		}
+
 		.inspector-section-title {
 			font-size: 0.74rem;
 			font-weight: 740;

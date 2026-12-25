@@ -16,7 +16,21 @@ const publishAtInput = document.querySelector("[data-publish-at-input='true']");
 const publishedDateField = document.querySelector(
 	"[data-published-date-field='true']",
 );
-const publishedAtInput = document.querySelector("[data-published-at-input='true']");
+const publishedYearInput = document.querySelector(
+	"[data-published-year-input='true']",
+);
+const publishedMonthInput = document.querySelector(
+	"[data-published-month-input='true']",
+);
+const publishedDayInput = document.querySelector(
+	"[data-published-day-input='true']",
+);
+const publishedTimeWrap = document.querySelector(
+	"[data-published-time-wrap='true']",
+);
+const publishedTimeInput = document.querySelector(
+	"[data-published-time-input='true']",
+);
 const postBackgroundModeSelect = document.querySelector(
 	"[data-post-background-mode='true']",
 );
@@ -624,6 +638,23 @@ function syncScheduleFieldVisibility() {
 	}
 }
 
+function syncPublishedTimeInputVisibility() {
+	const isPublished =
+		statusSelect instanceof HTMLSelectElement &&
+		statusSelect.value === "published";
+	const hasDay =
+		publishedDayInput instanceof HTMLInputElement &&
+		Boolean(publishedDayInput.value.trim());
+
+	if (publishedTimeWrap instanceof HTMLElement) {
+		publishedTimeWrap.classList.toggle("is-hidden", !hasDay);
+	}
+
+	if (publishedTimeInput instanceof HTMLInputElement) {
+		publishedTimeInput.disabled = !(isPublished && hasDay);
+	}
+}
+
 function syncPublishedDateFieldVisibility() {
 	const isPublished =
 		statusSelect instanceof HTMLSelectElement &&
@@ -633,9 +664,17 @@ function syncPublishedDateFieldVisibility() {
 		publishedDateField.classList.toggle("is-hidden", !isPublished);
 	}
 
-	if (publishedAtInput instanceof HTMLInputElement) {
-		publishedAtInput.disabled = !isPublished;
+	for (const input of [
+		publishedYearInput,
+		publishedMonthInput,
+		publishedDayInput,
+	]) {
+		if (input instanceof HTMLInputElement) {
+			input.disabled = !isPublished;
+		}
 	}
+
+	syncPublishedTimeInputVisibility();
 }
 
 function syncPostBackgroundModeVisibility() {
@@ -905,7 +944,10 @@ function collectEditorDraftValues() {
 		status: getEditorFieldValue("status") || "draft",
 		isUnlisted: isUnlistedChecked(),
 		publishAt: getEditorFieldValue("publishAt"),
-		publishedAt: getEditorFieldValue("publishedAt"),
+		publishedYear: getEditorFieldValue("publishedYear"),
+		publishedMonth: getEditorFieldValue("publishedMonth"),
+		publishedDay: getEditorFieldValue("publishedDay"),
+		publishedTime: getEditorFieldValue("publishedTime"),
 		categoryId: getEditorFieldValue("categoryId"),
 		newCategoryName: getEditorFieldValue("newCategoryName"),
 		featuredImageKey: getEditorFieldValue("featuredImageKey"),
@@ -943,7 +985,10 @@ function isEditorDraftPristine(values) {
 		(values.status || "draft") === "draft" &&
 		!values.isUnlisted &&
 		!values.publishAt.trim() &&
-		!values.publishedAt.trim() &&
+		!values.publishedYear.trim() &&
+		!values.publishedMonth.trim() &&
+		!values.publishedDay.trim() &&
+		!values.publishedTime.trim() &&
 		!values.categoryId.trim() &&
 		!values.newCategoryName.trim() &&
 		!values.featuredImageKey.trim() &&
@@ -965,6 +1010,26 @@ function isEditorDraftPristine(values) {
 }
 
 function normalizeEditorDraftValues(raw) {
+	let publishedYear = String(raw?.publishedYear ?? "");
+	let publishedMonth = String(raw?.publishedMonth ?? "");
+	let publishedDay = String(raw?.publishedDay ?? "");
+	let publishedTime = String(raw?.publishedTime ?? "");
+	const legacyPublishedAt = String(raw?.publishedAt ?? "").trim();
+	if (
+		!publishedYear &&
+		!publishedMonth &&
+		!publishedDay &&
+		legacyPublishedAt
+	) {
+		const legacyDate = new Date(legacyPublishedAt);
+		if (!Number.isNaN(legacyDate.getTime())) {
+			publishedYear = String(legacyDate.getFullYear());
+			publishedMonth = String(legacyDate.getMonth() + 1);
+			publishedDay = String(legacyDate.getDate());
+			publishedTime = `${String(legacyDate.getHours()).padStart(2, "0")}:${String(legacyDate.getMinutes()).padStart(2, "0")}`;
+		}
+	}
+
 	const normalized = {
 		title: String(raw?.title ?? ""),
 		slug: String(raw?.slug ?? ""),
@@ -973,7 +1038,10 @@ function normalizeEditorDraftValues(raw) {
 		status: String(raw?.status ?? "draft"),
 		isUnlisted: Boolean(raw?.isUnlisted),
 		publishAt: String(raw?.publishAt ?? ""),
-		publishedAt: String(raw?.publishedAt ?? ""),
+		publishedYear,
+		publishedMonth,
+		publishedDay,
+		publishedTime,
 		categoryId: String(raw?.categoryId ?? ""),
 		newCategoryName: String(raw?.newCategoryName ?? ""),
 		featuredImageKey: String(raw?.featuredImageKey ?? ""),
@@ -1519,6 +1587,7 @@ categorySelect?.addEventListener("change", syncNewCategoryInputVisibility);
 syncNewCategoryInputVisibility();
 statusSelect?.addEventListener("change", syncScheduleFieldVisibility);
 statusSelect?.addEventListener("change", syncPublishedDateFieldVisibility);
+publishedDayInput?.addEventListener("input", syncPublishedTimeInputVisibility);
 syncScheduleFieldVisibility();
 syncPublishedDateFieldVisibility();
 postBackgroundModeSelect?.addEventListener(

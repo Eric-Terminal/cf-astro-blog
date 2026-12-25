@@ -4,7 +4,11 @@ import { desc, eq, sql } from "drizzle-orm";
 import { blogCategories, blogPosts } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
 import { getDb } from "@/lib/db";
-import { estimateArticleReadStats } from "@/lib/format";
+import {
+	estimateArticleReadStats,
+	normalizePublishedDatePrecision,
+	type PublishedDatePrecision,
+} from "@/lib/format";
 import { getPublicPostVisibilityCondition } from "@/lib/public-content";
 import { encodeRouteParam } from "@/lib/security";
 
@@ -21,6 +25,7 @@ interface ArchivePostSourceRow {
 	content: string;
 	excerpt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: string | null;
 	authorName: string | null;
 	categoryName: string | null;
 	featuredImageKey: string | null;
@@ -32,9 +37,11 @@ interface ArchivePostCardRow {
 	slug: string;
 	excerpt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: PublishedDatePrecision;
 	groupKey: string;
 	yearLabel: string;
 	monthLabel: string;
+	showMonthUnit: boolean;
 	monthDayLabel: string;
 	isUndated: boolean;
 	issueNumber: number;
@@ -52,10 +59,14 @@ const shanghaiDateFormatter = new Intl.DateTimeFormat("en-CA", {
 	day: "2-digit",
 });
 
-function resolveChronicleDates(publishedAt: string | null): {
+function resolveChronicleDates(
+	publishedAt: string | null,
+	precision?: string | null,
+): {
 	groupKey: string;
 	yearLabel: string;
 	monthLabel: string;
+	showMonthUnit: boolean;
 	monthDayLabel: string;
 	isUndated: boolean;
 } {
@@ -64,6 +75,7 @@ function resolveChronicleDates(publishedAt: string | null): {
 			groupKey: "undated",
 			yearLabel: "ARCHIVE",
 			monthLabel: "未归档",
+			showMonthUnit: false,
 			monthDayLabel: "--.--",
 			isUndated: true,
 		};
@@ -74,6 +86,7 @@ function resolveChronicleDates(publishedAt: string | null): {
 			groupKey: "undated",
 			yearLabel: "ARCHIVE",
 			monthLabel: "未归档",
+			showMonthUnit: false,
 			monthDayLabel: "--.--",
 			isUndated: true,
 		};
@@ -87,11 +100,35 @@ function resolveChronicleDates(publishedAt: string | null): {
 	const day =
 		parts.find((p) => p.type === "day")?.value ??
 		String(d.getUTCDate()).padStart(2, "0");
+	const normalizedPrecision = normalizePublishedDatePrecision(precision);
+
+	if (normalizedPrecision === "year") {
+		return {
+			groupKey: `${year}-year`,
+			yearLabel: year,
+			monthLabel: "全年",
+			showMonthUnit: false,
+			monthDayLabel: `${Number(year)}年`,
+			isUndated: false,
+		};
+	}
+
+	if (normalizedPrecision === "month") {
+		return {
+			groupKey: `${year}-${month}`,
+			yearLabel: year,
+			monthLabel: month,
+			showMonthUnit: true,
+			monthDayLabel: `${Number(month)}月`,
+			isUndated: false,
+		};
+	}
 
 	return {
 		groupKey: `${year}-${month}`,
 		yearLabel: year,
 		monthLabel: month,
+		showMonthUnit: true,
 		monthDayLabel: `${month}.${day}`,
 		isUndated: false,
 	};
@@ -115,6 +152,7 @@ try {
 				content: blogPosts.content,
 				excerpt: blogPosts.excerpt,
 				publishedAt: blogPosts.publishedAt,
+				publishedDatePrecision: blogPosts.publishedDatePrecision,
 				authorName: blogPosts.authorName,
 				categoryName: blogCategories.name,
 				featuredImageKey: blogPosts.featuredImageKey,
@@ -131,16 +169,21 @@ try {
 
 	posts = (rows as ArchivePostSourceRow[]).map((row, idx) => {
 		const readingStats = estimateArticleReadStats(row.content);
-		const dates = resolveChronicleDates(row.publishedAt);
+		const normalizedPrecision = normalizePublishedDatePrecision(
+			row.publishedDatePrecision,
+		);
+		const dates = resolveChronicleDates(row.publishedAt, normalizedPrecision);
 
 		return {
 			title: row.title,
 			slug: row.slug,
 			excerpt: row.excerpt,
 			publishedAt: row.publishedAt,
+			publishedDatePrecision: normalizedPrecision,
 			groupKey: dates.groupKey,
 			yearLabel: dates.yearLabel,
 			monthLabel: dates.monthLabel,
+			showMonthUnit: dates.showMonthUnit,
 			monthDayLabel: dates.monthDayLabel,
 			isUndated: dates.isUndated,
 			issueNumber: Math.max(1, totalPosts - (offset + idx)),
@@ -160,6 +203,7 @@ const monthGroups: Array<{
 	key: string;
 	year: string;
 	month: string;
+	showMonthUnit: boolean;
 	isUndated: boolean;
 	items: ArchivePostCardRow[];
 }> = [];
@@ -172,6 +216,7 @@ for (const post of posts) {
 			key: post.groupKey,
 			year: post.yearLabel,
 			month: post.monthLabel,
+			showMonthUnit: post.showMonthUnit,
 			isUndated: post.isUndated,
 			items: [post],
 		});
@@ -212,13 +257,24 @@ const totalPages = Math.ceil(totalPosts / limit);
 			{monthGroups.map((group) => (
 				<section
 					class="chronicle-year-block glass-panel"
-					aria-label={group.isUndated ? "未归档文章" : `${group.year} 年 ${group.month} 月文章`}
+					aria-label={
+						group.isUndated
+							? "未归档文章"
+							: group.showMonthUnit
+								? `${group.year} 年 ${group.month} 月文章`
+								: `${group.year} 年整年文章`
+					}
 				>
 					<header class="chronicle-year-rail">
 						<span class="chronicle-rail-year">{group.year}</span>
-						<strong class="chronicle-year-num">
+						<strong
+							class:list={[
+								"chronicle-year-num",
+								{ "chronicle-year-num-text": !group.showMonthUnit },
+							]}
+						>
 							{group.month}
-							{!group.isUndated && <small>月</small>}
+							{group.showMonthUnit && <small>月</small>}
 						</strong>
 						<span class="chronicle-year-count">{group.items.length} 篇记录</span>
 					</header>
@@ -394,6 +450,13 @@ const totalPages = Math.ceil(totalPosts / limit);
 		font-weight: 680;
 		letter-spacing: 0;
 		color: var(--color-text-secondary);
+	}
+
+	.chronicle-year-num-text {
+		font-family: var(--font-serif-body);
+		font-size: clamp(1.45rem, 1.25rem + 0.8vw, 1.85rem);
+		font-weight: 720;
+		letter-spacing: -0.01em;
 	}
 
 	.chronicle-year-count {

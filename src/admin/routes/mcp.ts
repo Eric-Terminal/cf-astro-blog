@@ -14,6 +14,7 @@ import {
 	siteAppearanceSettings,
 } from "@/db/schema";
 import { getDb } from "@/lib/db";
+import { normalizePublishedDatePrecision } from "@/lib/format";
 import { timingSafeEqualText } from "@/lib/password";
 import {
 	buildUrlSlug,
@@ -125,6 +126,7 @@ interface PostReadRow {
 	status: string;
 	publishAt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision?: string | null;
 	featuredImageKey: string | null;
 	featuredImageAlt: string | null;
 	metaTitle: string | null;
@@ -867,6 +869,9 @@ function buildPostReadPayload(
 		status: row.status,
 		publishAt: row.publishAt,
 		publishedAt: row.publishedAt,
+		publishedDatePrecision: normalizePublishedDatePrecision(
+			row.publishedDatePrecision,
+		),
 		authorName: row.authorName,
 		categoryName: row.categoryName,
 		tags,
@@ -946,6 +951,7 @@ async function listPostsFromMcpInput(env: Env, input: ListPostsInput) {
 					status: blogPosts.status,
 					publishAt: blogPosts.publishAt,
 					publishedAt: blogPosts.publishedAt,
+					publishedDatePrecision: blogPosts.publishedDatePrecision,
 					featuredImageKey: blogPosts.featuredImageKey,
 					featuredImageAlt: blogPosts.featuredImageAlt,
 					metaTitle: blogPosts.metaTitle,
@@ -972,6 +978,7 @@ async function listPostsFromMcpInput(env: Env, input: ListPostsInput) {
 					status: blogPosts.status,
 					publishAt: blogPosts.publishAt,
 					publishedAt: blogPosts.publishedAt,
+					publishedDatePrecision: blogPosts.publishedDatePrecision,
 					featuredImageKey: blogPosts.featuredImageKey,
 					featuredImageAlt: blogPosts.featuredImageAlt,
 					metaTitle: blogPosts.metaTitle,
@@ -1016,6 +1023,7 @@ async function getPostFromMcpInput(env: Env, input: GetPostInput) {
 			status: blogPosts.status,
 			publishAt: blogPosts.publishAt,
 			publishedAt: blogPosts.publishedAt,
+			publishedDatePrecision: blogPosts.publishedDatePrecision,
 			featuredImageKey: blogPosts.featuredImageKey,
 			featuredImageAlt: blogPosts.featuredImageAlt,
 			metaTitle: blogPosts.metaTitle,

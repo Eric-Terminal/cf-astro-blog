@@ -1,4 +1,5 @@
 import type { BlogCategory, BlogPost, BlogTag } from "@/db/schema";
+import { extractPublishedDateFields } from "@/lib/format";
 import { getAllowedMediaAcceptValue } from "@/lib/media";
 import { buildPostPublicPath } from "@/lib/public-content";
 import {
@@ -104,7 +105,11 @@ export function postEditorPage(data: EditorData): string {
 			? String(post.pinnedOrder)
 			: "100";
 	const publishAtValue = toDateTimeLocalValue(post?.publishAt || null);
-	const publishedAtValue = toDateTimeLocalValue(post?.publishedAt || null);
+	const publishedDateFields = extractPublishedDateFields(
+		post?.publishedAt || null,
+		post?.publishedDatePrecision || null,
+	);
+	const hasPublishedDay = Boolean(publishedDateFields.day);
 	const isScheduled = currentStatus === "scheduled";
 	const isPublished = currentStatus === "published";
 	const authorNameValue = post?.authorName?.trim() || defaultAuthorName.trim();
@@ -336,19 +341,74 @@ export function postEditorPage(data: EditorData): string {
 						</div>
 
 						<div class="form-group published-date-field ${isPublished ? "" : "is-hidden"}" data-published-date-field="true">
-							<label for="publishedAt">发布日期</label>
-							<input
-								type="datetime-local"
-								id="publishedAt"
-								name="publishedAt"
-								class="form-input"
-								value="${escapeAttribute(publishedAtValue)}"
-								data-published-at-input="true"
-								min="0001-01-01T00:00"
-								max="9999-12-31T23:59"
-								${isPublished ? "" : "disabled"}
-							/>
-							<p class="form-help">可手动回填或指定展示日期。</p>
+							<label for="publishedYear">发布日期</label>
+							<div class="published-date-parts" role="group" aria-label="发布年月日">
+								<div class="published-date-part">
+									<input
+										type="number"
+										id="publishedYear"
+										name="publishedYear"
+										class="form-input"
+										inputmode="numeric"
+										min="1"
+										max="9999"
+										placeholder="2026"
+										aria-label="发布年份"
+										value="${escapeAttribute(publishedDateFields.year)}"
+										data-published-year-input="true"
+										${isPublished ? "" : "disabled"}
+									/>
+									<span class="published-date-unit" aria-hidden="true">年</span>
+								</div>
+								<div class="published-date-part">
+									<input
+										type="number"
+										id="publishedMonth"
+										name="publishedMonth"
+										class="form-input"
+										inputmode="numeric"
+										min="1"
+										max="12"
+										placeholder="月"
+										aria-label="发布月份（可选）"
+										value="${escapeAttribute(publishedDateFields.month)}"
+										data-published-month-input="true"
+										${isPublished ? "" : "disabled"}
+									/>
+									<span class="published-date-unit" aria-hidden="true">月</span>
+								</div>
+								<div class="published-date-part">
+									<input
+										type="number"
+										id="publishedDay"
+										name="publishedDay"
+										class="form-input"
+										inputmode="numeric"
+										min="1"
+										max="31"
+										placeholder="日"
+										aria-label="发布日（可选）"
+										value="${escapeAttribute(publishedDateFields.day)}"
+										data-published-day-input="true"
+										${isPublished ? "" : "disabled"}
+									/>
+									<span class="published-date-unit" aria-hidden="true">日</span>
+								</div>
+							</div>
+							<div class="published-time-row ${hasPublishedDay ? "" : "is-hidden"}" data-published-time-wrap="true">
+								<input
+									type="time"
+									id="publishedTime"
+									name="publishedTime"
+									class="form-input"
+									aria-label="发布具体时分（可选）"
+									value="${escapeAttribute(publishedDateFields.time)}"
+									data-published-time-input="true"
+									${isPublished && hasPublishedDay ? "" : "disabled"}
+								/>
+								<span class="form-help">具体时分（可选）</span>
+							</div>
+							<p class="form-help">“日”留空按整月展示，“月、日”均留空按整年展示；全空则取当前时间。</p>
 						</div>
 
 						<div class="form-group form-group-tight">

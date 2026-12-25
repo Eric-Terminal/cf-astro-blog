@@ -45,6 +45,9 @@ export const blogPosts = sqliteTable(
 		status: text("status").notNull().default("draft"),
 		publishAt: text("publish_at"),
 		publishedAt: text("published_at"),
+		publishedDatePrecision: text("published_date_precision")
+			.notNull()
+			.default("day"),
 		featuredImageKey: text("featured_image_key"),
 		featuredImageAlt: text("featured_image_alt"),
 		backgroundMode: text("background_mode").notNull().default("global"),

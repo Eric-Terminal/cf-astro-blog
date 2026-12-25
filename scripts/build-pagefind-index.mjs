@@ -24,6 +24,7 @@ SELECT
 	p.excerpt AS excerpt,
 	p.content AS content,
 	p.published_at AS publishedAt,
+	p.published_date_precision AS publishedDatePrecision,
 	p.updated_at AS updatedAt,
 	p.author_name AS authorName,
 	p.featured_image_key AS featuredImageKey,
@@ -97,6 +98,16 @@ function toIsoDate(value) {
 	const normalized = raw.includes("T") ? raw : `${raw.replace(" ", "T")}Z`;
 	const parsed = new Date(normalized);
 	return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+}
+
+function normalizeDatePrecision(value) {
+	const normalized = String(value ?? "")
+		.trim()
+		.toLowerCase();
+	if (normalized === "year" || normalized === "month") {
+		return normalized;
+	}
+	return "day";
 }
 
 function runWranglerQuery(command, sourceMode) {
@@ -295,6 +306,7 @@ function buildMetaPayload(posts, sourceMode) {
 			tagSlugs: post.tags.map((tag) => tag.slug),
 			tagNames: post.tags.map((tag) => tag.name),
 			publishedAt: post.publishedAt,
+			publishedDatePrecision: post.publishedDatePrecision,
 			updatedAt: post.updatedAt,
 			featuredImageKey: post.featuredImageKey,
 			featuredImageAlt: post.featuredImageAlt,
@@ -344,6 +356,9 @@ function buildPosts(postsRows, tagsRows) {
 			const featuredImageKey = sanitizePlainText(row.featuredImageKey, 240);
 			const featuredImageAlt = sanitizePlainText(row.featuredImageAlt, 240);
 			const publishedAt = toIsoDate(row.publishedAt) || toIsoDate(row.updatedAt);
+			const publishedDatePrecision = row.publishedAt
+				? normalizeDatePrecision(row.publishedDatePrecision)
+				: "day";
 			const updatedAt = toIsoDate(row.updatedAt);
 			const tags = tagsByPostId.get(id) ?? [];
 			const dedupedTags = [...new Map(tags.map((tag) => [tag.slug, tag])).values()];
@@ -360,6 +375,7 @@ function buildPosts(postsRows, tagsRows) {
 				featuredImageKey,
 				featuredImageAlt,
 				publishedAt,
+				publishedDatePrecision,
 				updatedAt,
 				tags: dedupedTags,
 				tagNames: dedupedTags.map((tag) => tag.name),

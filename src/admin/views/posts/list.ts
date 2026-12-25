@@ -1,3 +1,4 @@
+import { formatDate, normalizePublishedDatePrecision } from "@/lib/format";
 import { buildPostPublicPath } from "@/lib/public-content";
 import {
 	escapeAttribute,
@@ -16,6 +17,7 @@ interface PostRow {
 	pinnedOrder: number;
 	isUnlisted?: boolean;
 	publishedAt: string | null;
+	publishedDatePrecision?: string | null;
 	viewCount: number | null;
 	createdAt: string;
 	categoryName: string | null;
@@ -33,9 +35,17 @@ interface PostsListAlert {
 	message: string;
 }
 
-function renderLocalTime(raw: string | null | undefined): string {
+function renderLocalTime(
+	raw: string | null | undefined,
+	precision?: string | null,
+): string {
 	if (!raw) {
 		return "-";
+	}
+	const normalizedPrecision = normalizePublishedDatePrecision(precision);
+	if (normalizedPrecision === "year" || normalizedPrecision === "month") {
+		const formatted = formatDate(raw, normalizedPrecision);
+		return formatted ? escapeHtml(formatted) : escapeHtml(raw);
 	}
 	const parsed = new Date(raw);
 	if (Number.isNaN(parsed.getTime())) {
@@ -190,7 +200,7 @@ export function postsListPage(
 						<td><span class="badge badge-${displayStatus}">${escapeHtml(getPostStatusLabel(post.status))}</span></td>
 						<td>${post.isPinned ? `<span class="badge badge-scheduled">置顶 #${post.pinnedOrder}</span>` : "-"}</td>
 						<td>${post.viewCount ?? 0}</td>
-						<td>${renderLocalTime(post.publishedAt || post.createdAt)}</td>
+						<td>${renderLocalTime(post.publishedAt || post.createdAt, post.publishedAt ? post.publishedDatePrecision : "day")}</td>
 						<td class="table-actions">
 							<a href="/api/admin/posts/${post.id}/edit" class="btn btn-sm">编辑</a>
 							<a href="${escapeAttribute(buildPostPublicPath(post.slug, Boolean(post.isUnlisted)))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">查看</a>

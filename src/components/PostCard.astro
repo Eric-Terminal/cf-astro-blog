@@ -1,6 +1,11 @@
 ---
 import "@/styles/post-card.css";
-import { formatDate } from "@/lib/format";
+import {
+	formatDate,
+	formatPublishedSemanticDatetime,
+	normalizePublishedDatePrecision,
+	type PublishedDatePrecision,
+} from "@/lib/format";
 import { encodeRouteParam } from "@/lib/security";
 import { siteConfig } from "@/lib/types";
 
@@ -9,6 +14,7 @@ interface Props {
 	slug: string;
 	excerpt?: string | null;
 	publishedAt?: string | null;
+	publishedDatePrecision?: PublishedDatePrecision | string | null;
 	categoryName?: string | null;
 	authorName?: string | null;
 	featuredImageKey?: string | null;
@@ -26,6 +32,7 @@ const {
 	slug,
 	excerpt,
 	publishedAt,
+	publishedDatePrecision,
 	categoryName,
 	authorName,
 	featuredImageKey,
@@ -38,7 +45,15 @@ const {
 	tilt = true,
 } = Astro.props;
 
-const formattedDate = publishedAt ? formatDate(publishedAt) : null;
+const normalizedDatePrecision = normalizePublishedDatePrecision(
+	publishedDatePrecision,
+);
+const formattedDate = publishedAt
+	? formatDate(publishedAt, normalizedDatePrecision)
+	: null;
+const semanticPublishedAt = publishedAt
+	? formatPublishedSemanticDatetime(publishedAt, normalizedDatePrecision)
+	: undefined;
 const coverImageUrl = featuredImageKey ? `/media/${featuredImageKey}` : null;
 const coverImageAlt = featuredImageAlt?.trim() || `${title} 的封面图`;
 const hasCover = Boolean(coverImageUrl);
@@ -110,8 +125,13 @@ const encodedSlug = encodeRouteParam(slug);
 					{formattedDate && (
 						<time
 							class="post-card-date local-time-pending"
-							datetime={publishedAt ?? undefined}
+							datetime={semanticPublishedAt}
 							data-local-time="date"
+							data-date-precision={
+								normalizedDatePrecision !== "day"
+									? normalizedDatePrecision
+									: undefined
+							}
 						>
 							{formattedDate}
 						</time>

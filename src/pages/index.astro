@@ -5,7 +5,13 @@ import PostCard from "@/components/PostCard.astro";
 import { blogCategories, blogPosts } from "@/db/schema";
 import Base from "@/layouts/Base.astro";
 import { getDb } from "@/lib/db";
-import { estimateArticleReadStats, formatDate } from "@/lib/format";
+import {
+	estimateArticleReadStats,
+	formatDate,
+	formatPublishedSemanticDatetime,
+	normalizePublishedDatePrecision,
+	type PublishedDatePrecision,
+} from "@/lib/format";
 import { getPublicPostVisibilityCondition } from "@/lib/public-content";
 import { encodeRouteParam } from "@/lib/security";
 import {
@@ -21,6 +27,7 @@ interface HomePostCardRow {
 	slug: string;
 	excerpt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: PublishedDatePrecision;
 	authorName: string | null;
 	categoryName: string | null;
 	featuredImageKey: string | null;
@@ -41,6 +48,7 @@ function toHomePostCardRow(row: {
 	content: string;
 	excerpt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: string | null;
 	authorName: string | null;
 	categoryName: string | null;
 	featuredImageKey: string | null;
@@ -53,6 +61,9 @@ function toHomePostCardRow(row: {
 		slug: row.slug,
 		excerpt: row.excerpt,
 		publishedAt: row.publishedAt,
+		publishedDatePrecision: normalizePublishedDatePrecision(
+			row.publishedDatePrecision,
+		),
 		authorName: row.authorName,
 		categoryName: row.categoryName,
 		featuredImageKey: row.featuredImageKey,
@@ -82,6 +93,7 @@ try {
 					content: blogPosts.content,
 					excerpt: blogPosts.excerpt,
 					publishedAt: blogPosts.publishedAt,
+					publishedDatePrecision: blogPosts.publishedDatePrecision,
 					authorName: blogPosts.authorName,
 					categoryName: blogCategories.name,
 					featuredImageKey: blogPosts.featuredImageKey,
@@ -105,6 +117,7 @@ try {
 					content: blogPosts.content,
 					excerpt: blogPosts.excerpt,
 					publishedAt: blogPosts.publishedAt,
+					publishedDatePrecision: blogPosts.publishedDatePrecision,
 					authorName: blogPosts.authorName,
 					categoryName: blogCategories.name,
 					featuredImageKey: blogPosts.featuredImageKey,
@@ -139,9 +152,13 @@ const latestPost = [...pinnedPosts, ...recentPosts]
 			new Date(a.publishedAt ?? 0).getTime(),
 	)[0];
 const latestUpdateAt = latestPost?.publishedAt || null;
+const latestUpdatePrecision = latestPost?.publishedDatePrecision || "day";
 const latestUpdate = latestUpdateAt
-	? formatDate(latestUpdateAt)
+	? formatDate(latestUpdateAt, latestUpdatePrecision)
 	: "尚无已发布文章";
+const latestUpdateSemanticDatetime = latestUpdateAt
+	? formatPublishedSemanticDatetime(latestUpdateAt, latestUpdatePrecision)
+	: undefined;
 const recentSectionSubheading =
 	pinnedPosts.length > 0 ? "" : "按时间倒序收录近期工程思考与调试手记。";
 const heroActions = buildHeroActionLinks(homepageAppearance);
@@ -337,8 +354,13 @@ function isInternalHref(href: string) {
 									{latestUpdateAt ? (
 										<time
 											class="dispatch-date local-time-pending"
-											datetime={latestUpdateAt}
+											datetime={latestUpdateSemanticDatetime}
 											data-local-time="date"
+											data-date-precision={
+												latestUpdatePrecision !== "day"
+													? latestUpdatePrecision
+													: undefined
+											}
 										>
 											{latestUpdate}
 										</time>
@@ -381,6 +403,7 @@ function isInternalHref(href: string) {
 							slug={post.slug}
 							excerpt={post.excerpt}
 							publishedAt={post.publishedAt}
+							publishedDatePrecision={post.publishedDatePrecision}
 							authorName={post.authorName}
 							categoryName={post.categoryName}
 							featuredImageKey={post.featuredImageKey}
@@ -420,6 +443,7 @@ function isInternalHref(href: string) {
 						slug={post.slug}
 						excerpt={post.excerpt}
 						publishedAt={post.publishedAt}
+						publishedDatePrecision={post.publishedDatePrecision}
 						authorName={post.authorName}
 						categoryName={post.categoryName}
 						featuredImageKey={post.featuredImageKey}

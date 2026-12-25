@@ -632,15 +632,35 @@
 						}
 					}
 
-					if (payload.status === "published" && payload.publishedAt) {
-						const publishedAtEl = document.getElementById("publishedAt");
+					if (payload.status === "published" && payload.publishedDateFields) {
+						const yearEl = document.getElementById("publishedYear");
+						const monthEl = document.getElementById("publishedMonth");
+						const dayEl = document.getElementById("publishedDay");
+						const timeEl = document.getElementById("publishedTime");
+						const timeWrapEl = document.querySelector(
+							"[data-published-time-wrap='true']",
+						);
+						const fields = payload.publishedDateFields;
 						if (
-							publishedAtEl instanceof HTMLInputElement &&
-							!publishedAtEl.value
+							yearEl instanceof HTMLInputElement &&
+							!yearEl.value.trim() &&
+							fields.year
 						) {
-							publishedAtEl.value = toLocalDateTimeInputValue(
-								payload.publishedAt,
-							);
+							yearEl.value = String(fields.year);
+							if (monthEl instanceof HTMLInputElement) {
+								monthEl.value = String(fields.month || "");
+							}
+							if (dayEl instanceof HTMLInputElement) {
+								dayEl.value = String(fields.day || "");
+							}
+							const hasDay = Boolean(fields.day);
+							if (timeEl instanceof HTMLInputElement) {
+								timeEl.value = String(fields.time || "");
+								timeEl.disabled = !hasDay;
+							}
+							if (timeWrapEl instanceof HTMLElement) {
+								timeWrapEl.classList.toggle("is-hidden", !hasDay);
+							}
 						}
 					}
 

@@ -1,6 +1,11 @@
 ---
 import CommentsPanel from "@/components/CommentsPanel.astro";
-import { formatDate } from "@/lib/format";
+import {
+	formatDate,
+	formatPublishedSemanticDatetime,
+	normalizePublishedDatePrecision,
+	type PublishedDatePrecision,
+} from "@/lib/format";
 import { formatUnlistedGiscusTerm } from "@/lib/public-content";
 import type { MarkdownTocItem } from "@/lib/security";
 import type { SiteAppearance } from "@/lib/site-appearance";
@@ -17,6 +22,7 @@ interface Props {
 	unlistedCommentKey?: string;
 	siteAppearance?: SiteAppearance;
 	publishedAt?: string;
+	publishedDatePrecision?: PublishedDatePrecision | string | null;
 	authorName?: string;
 	categoryName?: string;
 	articleSidebarAvatarPath?: string;
@@ -47,6 +53,7 @@ const {
 	unlistedCommentKey,
 	siteAppearance,
 	publishedAt,
+	publishedDatePrecision,
 	authorName,
 	categoryName,
 	articleSidebarAvatarPath,
@@ -60,7 +67,15 @@ const {
 	toc,
 } = Astro.props;
 
-const formattedDate = publishedAt ? formatDate(publishedAt) : null;
+const normalizedDatePrecision = normalizePublishedDatePrecision(
+	publishedDatePrecision,
+);
+const formattedDate = publishedAt
+	? formatDate(publishedAt, normalizedDatePrecision)
+	: null;
+const semanticPublishedAt = publishedAt
+	? formatPublishedSemanticDatetime(publishedAt, normalizedDatePrecision)
+	: undefined;
 const sidebarName = articleSidebarName?.trim() || authorName?.trim() || "博主";
 const sidebarBadge = articleSidebarBadge?.trim() || "文章作者";
 const sidebarBio = articleSidebarBio?.trim() || "在这里记录技术、生活和折腾。";
@@ -154,8 +169,13 @@ const unlistedTerm = unlisted
 							<strong>
 								<time
 									class="local-time-pending"
-									datetime={publishedAt}
+									datetime={semanticPublishedAt}
 									data-local-time="date"
+									data-date-precision={
+										normalizedDatePrecision !== "day"
+											? normalizedDatePrecision
+											: undefined
+									}
 								>
 									{formattedDate}
 								</time>
@@ -247,13 +267,21 @@ const unlistedTerm = unlisted
 							{formattedDate && (
 								<>
 									<span class="article-byline-dot" aria-hidden="true">·</span>
-									<time
-										class="article-byline-date local-time-pending"
-										datetime={publishedAt}
-										data-local-time="date"
-									>
-										发布于 {formattedDate}
-									</time>
+									<span class="article-byline-date">
+										发布于{" "}
+										<time
+											class="local-time-pending"
+											datetime={semanticPublishedAt}
+											data-local-time="date"
+											data-date-precision={
+												normalizedDatePrecision !== "day"
+													? normalizedDatePrecision
+													: undefined
+											}
+										>
+											{formattedDate}
+										</time>
+									</span>
 								</>
 							)}
 						</div>

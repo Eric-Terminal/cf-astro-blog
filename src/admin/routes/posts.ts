@@ -4,6 +4,12 @@ import { generatePostSeoWithInternalAi } from "@/admin/lib/ai-post-seo";
 import { triggerDeployHook } from "@/admin/lib/deploy-hook";
 import { blogCategories, blogPosts, blogPostTags, blogTags } from "@/db/schema";
 import { getDb } from "@/lib/db";
+import {
+	extractPublishedDateFields,
+	normalizePublishedDatePrecision,
+	type PublishedDatePrecision,
+	parsePublishedDateInput,
+} from "@/lib/format";
 import { isOpenAICompatibleEndpointReady } from "@/lib/openai-compatible";
 import {
 	buildPostPublicPath,
@@ -50,6 +56,7 @@ interface ParsedPostInput {
 	status: "draft" | "published" | "scheduled";
 	publishAt: string | null;
 	publishedAt: string | null;
+	publishedDatePrecision: PublishedDatePrecision;
 	featuredImageKey: string | null;
 	featuredImageAlt: string | null;
 	backgroundMode: "global" | "cover" | "custom";
@@ -230,17 +237,17 @@ function parsePostInput(
 		return { error: "定时发布需要填写发布时间" } as const;
 	}
 
-	const publishedAtRaw = sanitizePlainText(body.publishedAt, 32, {
-		trim: true,
+	const parsedPublishedDate = parsePublishedDateInput({
+		year: body.publishedYear,
+		month: body.publishedMonth,
+		day: body.publishedDay,
+		time: body.publishedTime,
+		legacyPublishedAt: body.publishedAt,
 	});
-	let publishedAt: string | null = null;
-	if (publishedAtRaw) {
-		const parsed = new Date(publishedAtRaw);
-		if (Number.isNaN(parsed.getTime())) {
-			return { error: "发布日期格式不合法" } as const;
-		}
-		publishedAt = parsed.toISOString();
+	if ("error" in parsedPublishedDate) {
+		return { error: parsedPublishedDate.error } as const;
 	}
+	const { publishedAt, publishedDatePrecision } = parsedPublishedDate.data;
 
 	const categoryIdRaw = String(body.categoryId ?? "").trim();
 	const isNewCategorySelected = categoryIdRaw === "__new__";
@@ -370,6 +377,7 @@ function parsePostInput(
 			status,
 			publishAt,
 			publishedAt,
+			publishedDatePrecision,
 			featuredImageKey,
 			featuredImageAlt: sanitizePlainText(body.featuredImageAlt, 200) || null,
 			backgroundMode,
@@ -630,6 +638,7 @@ posts.get("/", async (c) => {
 				pinnedOrder: blogPosts.pinnedOrder,
 				isUnlisted: blogPosts.isUnlisted,
 				publishedAt: blogPosts.publishedAt,
+				publishedDatePrecision: blogPosts.publishedDatePrecision,
 				viewCount: blogPosts.viewCount,
 				createdAt: blogPosts.createdAt,
 				categoryName: blogCategories.name,
@@ -731,8 +740,13 @@ posts.post("/", async (c) => {
 	const unlistedCommentKey = postInput.isUnlisted
 		? generateRandomPostShortKey(10)
 		: null;
+	const hasExplicitPublishedDate = postInput.publishedAt !== null;
 	const publishedAt =
 		postInput.status === "published" ? (postInput.publishedAt ?? now) : null;
+	const publishedDatePrecision: PublishedDatePrecision =
+		postInput.status === "published" && hasExplicitPublishedDate
+			? postInput.publishedDatePrecision
+			: "day";
 	const publishAt =
 		postInput.status === "scheduled" ? postInput.publishAt : publishedAt;
 
@@ -746,6 +760,7 @@ posts.post("/", async (c) => {
 			status: postInput.status,
 			publishAt,
 			publishedAt,
+			publishedDatePrecision,
 			featuredImageKey: postInput.featuredImageKey,
 			featuredImageAlt: postInput.featuredImageAlt,
 			backgroundMode: postInput.backgroundMode,
@@ -800,6 +815,11 @@ posts.post("/", async (c) => {
 			isUnlisted: postInput.isUnlisted,
 			status: postInput.status,
 			publishedAt,
+			publishedDatePrecision,
+			publishedDateFields: extractPublishedDateFields(
+				publishedAt,
+				publishedDatePrecision,
+			),
 			editUrl,
 			viewUrl: buildPostPublicPath(slug, postInput.isUnlisted),
 			reloadRequired: Boolean(
@@ -988,6 +1008,7 @@ posts.post("/:id", async (c) => {
 			slug: blogPosts.slug,
 			status: blogPosts.status,
 			publishedAt: blogPosts.publishedAt,
+			publishedDatePrecision: blogPosts.publishedDatePrecision,
 			publishAt: blogPosts.publishAt,
 			isUnlisted: blogPosts.isUnlisted,
 			unlistedCommentKey: blogPosts.unlistedCommentKey,
@@ -1002,11 +1023,20 @@ posts.post("/:id", async (c) => {
 		return c.redirect("/api/admin/posts");
 	}
 
+	const hasExplicitPublishedDate = postInput.publishedAt !== null;
 	const publishedAt =
 		postInput.status === "published"
 			? (postInput.publishedAt ??
 				(existing.status === "published" ? (existing.publishedAt ?? now) : now))
 			: (existing.publishedAt ?? null);
+	const publishedDatePrecision: PublishedDatePrecision =
+		postInput.status === "published"
+			? hasExplicitPublishedDate
+				? postInput.publishedDatePrecision
+				: existing.status === "published" && existing.publishedAt
+					? normalizePublishedDatePrecision(existing.publishedDatePrecision)
+					: "day"
+			: normalizePublishedDatePrecision(existing.publishedDatePrecision);
 	const publishAt =
 		postInput.status === "scheduled"
 			? postInput.publishAt
@@ -1045,6 +1075,7 @@ posts.post("/:id", async (c) => {
 			status: postInput.status,
 			publishAt,
 			publishedAt,
+			publishedDatePrecision,
 			featuredImageKey: postInput.featuredImageKey,
 			featuredImageAlt: postInput.featuredImageAlt,
 			backgroundMode: postInput.backgroundMode,
@@ -1101,6 +1132,11 @@ posts.post("/:id", async (c) => {
 			isUnlisted: postInput.isUnlisted,
 			status: postInput.status,
 			publishedAt,
+			publishedDatePrecision,
+			publishedDateFields: extractPublishedDateFields(
+				publishedAt,
+				publishedDatePrecision,
+			),
 			editUrl,
 			viewUrl: buildPostPublicPath(slug, postInput.isUnlisted),
 			reloadRequired: Boolean(
@@ -1180,6 +1216,7 @@ posts.post("/:id/cancel-schedule", async (c) => {
 			status: "draft",
 			publishAt: null,
 			publishedAt: null,
+			publishedDatePrecision: "day",
 			updatedAt: now,
 		})
 		.where(and(eq(blogPosts.id, id), eq(blogPosts.status, "scheduled")));
