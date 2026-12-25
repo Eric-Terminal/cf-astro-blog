@@ -621,11 +621,19 @@ describe("源码回归保护", () => {
 		assert.match(middlewareSource, /shouldApplyNonPrimaryRobotsTag/u);
 	});
 
-	test("后台文章创建与编辑支持手动设置发布日期", async () => {
-		const postRouteSource = await readFile("src/admin/routes/posts.ts", "utf8");
+	test("后台文章创建与编辑支持多粒度发布日期（年/整月/精确日），且归档页对整月文章仅展示月份刻度", async () => {
+		const [postRouteSource, archiveSource, postLayoutSource, postCardSource] =
+			await Promise.all([
+				readFile("src/admin/routes/posts.ts", "utf8"),
+				readFile("src/pages/blog/index.astro", "utf8"),
+				readFile("src/layouts/Post.astro", "utf8"),
+				readFile("src/components/PostCard.astro", "utf8"),
+			]);
 
-		assert.match(postRouteSource, /sanitizePlainText\(body\.publishedAt/u);
-		assert.match(postRouteSource, /发布日期格式不合法/u);
+		assert.match(postRouteSource, /parsePublishedDateInput\(\{/u);
+		assert.match(postRouteSource, /year:\s*body\.publishedYear/u);
+		assert.match(postRouteSource, /month:\s*body\.publishedMonth/u);
+		assert.match(postRouteSource, /day:\s*body\.publishedDay/u);
 		assert.match(
 			postRouteSource,
 			/postInput\.status === "published" \? \(postInput\.publishedAt \?\? now\) : null/u,
@@ -634,7 +642,17 @@ describe("源码回归保护", () => {
 			postRouteSource,
 			/postInput\.publishedAt \?\?\s*\(existing\.status === "published"/u,
 		);
-		assert.match(postRouteSource, /publishedAt,/u);
+		assert.match(postRouteSource, /publishedDatePrecision,/u);
+		assert.match(
+			archiveSource,
+			/normalizedPrecision === "month"[\s\S]*?monthDayLabel:\s*`\$\{Number\(month\)\}月`/u,
+		);
+		assert.match(
+			archiveSource,
+			/normalizedPrecision === "year"[\s\S]*?monthDayLabel:\s*`\$\{Number\(year\)\}年`/u,
+		);
+		assert.match(postLayoutSource, /data-date-precision=/u);
+		assert.match(postCardSource, /data-date-precision=/u);
 	});
 
 	test("移动端与窄屏网格容器使用 minmax(0, 1fr) 与 min-width: 0，防止代码块或长文本将正文顶出容器外", async () => {

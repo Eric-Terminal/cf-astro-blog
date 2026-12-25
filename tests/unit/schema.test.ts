@@ -24,6 +24,7 @@ describe("数据库结构", () => {
 		assert.ok(columns.includes("status"));
 		assert.ok(columns.includes("excerpt"));
 		assert.ok(columns.includes("publishedAt"));
+		assert.ok(columns.includes("publishedDatePrecision"));
 		assert.ok(columns.includes("featuredImageKey"));
 		assert.ok(columns.includes("backgroundMode"));
 		assert.ok(columns.includes("backgroundImageKey"));

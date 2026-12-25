@@ -1833,4 +1833,145 @@ describe("后台接口", () => {
 			"/blog/u/%E5%85%B3%E4%BA%8E%E6%88%91%E8%87%AA%E5%B7%B1",
 		);
 	});
+
+	test("POST /admin/posts 支持日留空（整月）与月日均留空（整年）发布，并拒绝缺月填日等非法输入", async () => {
+		const { kv } = createMemorySessionKv();
+		const { db, calls } = createMcpPostMockD1();
+		const env = {
+			...mockEnv,
+			JWT_SECRET: "0123456789abcdef0123456789abcdef",
+			SESSION: kv,
+			DB: db,
+		} as unknown as Env;
+
+		const session = await createSession(env, "Eric-Terminal");
+		const token = await createToken(env, session);
+
+		// 1. 仅填年月（日留空） -> 整月发布，锚定东八区月末
+		const monthForm = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "2026年12月月度合集",
+			slug: "2026-12-monthly",
+			authorName: "Eric-Terminal",
+			content: "## 12月3日\n第一段\n\n## 12月18日\n第二段",
+			status: "published",
+			publishedYear: "2026",
+			publishedMonth: "12",
+			publishedDay: "",
+		});
+		const monthRes = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: monthForm.toString(),
+			},
+			env,
+		);
+		assert.equal(monthRes.status, 200);
+		const monthPayload = (await monthRes.json()) as {
+			ok: boolean;
+			publishedAt: string;
+			publishedDatePrecision: string;
+			publishedDateFields: {
+				year: string;
+				month: string;
+				day: string;
+				time: string;
+				precision: string;
+			};
+		};
+		assert.equal(monthPayload.ok, true);
+		assert.equal(monthPayload.publishedDatePrecision, "month");
+		assert.equal(monthPayload.publishedAt, "2026-12-31T15:59:59.998Z");
+		assert.deepEqual(monthPayload.publishedDateFields, {
+			year: "2026",
+			month: "12",
+			day: "",
+			time: "",
+			precision: "month",
+		});
+
+		const insertCall = calls.find((entry) =>
+			/insert into\s+"?blog_posts"?/iu.test(entry.sql),
+		);
+		assert.ok(insertCall, "应执行整月文章插入语句");
+		assert.match(insertCall.sql, /published_date_precision/iu);
+		assert.ok(insertCall.params.includes("month"));
+
+		// 2. 仅填年份（月、日留空） -> 整年发布
+		const yearForm = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "2026年度杂记",
+			slug: "2026-yearly",
+			authorName: "Eric-Terminal",
+			content: "## 春\n记录",
+			status: "published",
+			publishedYear: "2026",
+			publishedMonth: "",
+			publishedDay: "",
+		});
+		const yearRes = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: yearForm.toString(),
+			},
+			env,
+		);
+		assert.equal(yearRes.status, 200);
+		const yearPayload = (await yearRes.json()) as {
+			ok: boolean;
+			publishedAt: string;
+			publishedDatePrecision: string;
+		};
+		assert.equal(yearPayload.ok, true);
+		assert.equal(yearPayload.publishedDatePrecision, "year");
+		assert.equal(yearPayload.publishedAt, "2026-12-31T15:59:59.999Z");
+
+		// 3. 缺月但填日 -> 返回 400 校验错误
+		const invalidForm = new URLSearchParams({
+			_csrf: session.csrfToken,
+			title: "非法日期文章",
+			slug: "invalid-date-post",
+			authorName: "Eric-Terminal",
+			content: "正文",
+			status: "published",
+			publishedYear: "2026",
+			publishedMonth: "",
+			publishedDay: "12",
+		});
+		const invalidRes = await app.request(
+			"/admin/posts",
+			{
+				method: "POST",
+				headers: {
+					cookie: `admin_session=${token}`,
+					"content-type": "application/x-www-form-urlencoded",
+					accept: "application/json",
+					"x-requested-with": "fetch",
+				},
+				body: invalidForm.toString(),
+			},
+			env,
+		);
+		assert.equal(invalidRes.status, 400);
+		const invalidPayload = (await invalidRes.json()) as {
+			ok: boolean;
+			message: string;
+		};
+		assert.equal(invalidPayload.ok, false);
+		assert.match(invalidPayload.message, /月份/u);
+	});
 });

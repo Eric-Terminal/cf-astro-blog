@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 import { adminLayout } from "../../src/admin/views/layout";
 import { loginPage } from "../../src/admin/views/login";
+import { postEditorPage } from "../../src/admin/views/posts/editor";
+import { postsListPage } from "../../src/admin/views/posts/list";
 
 describe("后台界面风格保护", () => {
 	test("后台布局会渲染浮层骨架和当前导航态", () => {
@@ -138,7 +140,7 @@ describe("后台界面风格保护", () => {
 		assert.match(postsRouteSource, /postInput\.backgroundScale/u);
 	});
 
-	test("文章编辑页状态与分类联动使用隐藏显示逻辑", async () => {
+	test("文章编辑页状态与分类联动使用隐藏显示逻辑，并提供独立年月日发布日期输入", async () => {
 		const [editorSource, adminScriptSource] = await Promise.all([
 			readFile("src/admin/views/posts/editor.ts", "utf8"),
 			readFile("public/admin.js", "utf8"),
@@ -148,8 +150,14 @@ describe("后台界面风格保护", () => {
 		assert.ok(editorSource.includes("published-date-field"));
 		assert.ok(editorSource.includes("is-hidden"));
 		assert.match(editorSource, /new-category-wrap is-hidden/u);
-		assert.match(editorSource, /name="publishedAt"/u);
-		assert.match(editorSource, /data-published-at-input="true"/u);
+		assert.match(editorSource, /name="publishedYear"/u);
+		assert.match(editorSource, /name="publishedMonth"/u);
+		assert.match(editorSource, /name="publishedDay"/u);
+		assert.match(editorSource, /name="publishedTime"/u);
+		assert.match(editorSource, /data-published-year-input="true"/u);
+		assert.match(editorSource, /data-published-month-input="true"/u);
+		assert.match(editorSource, /data-published-day-input="true"/u);
+		assert.match(editorSource, /data-published-time-input="true"/u);
 		assert.ok(
 			adminScriptSource.includes('classList.toggle("is-hidden", !isScheduled)'),
 		);
@@ -157,15 +165,95 @@ describe("后台界面风格保护", () => {
 			adminScriptSource.includes('classList.toggle("is-hidden", !isPublished)'),
 		);
 		assert.match(adminScriptSource, /syncPublishedDateFieldVisibility/u);
+		assert.match(adminScriptSource, /syncPublishedTimeInputVisibility/u);
 		assert.match(
 			adminScriptSource,
-			/publishedAt: getEditorFieldValue\("publishedAt"\)/u,
+			/publishedYear: getEditorFieldValue\("publishedYear"\)/u,
+		);
+		assert.match(
+			adminScriptSource,
+			/publishedMonth: getEditorFieldValue\("publishedMonth"\)/u,
+		);
+		assert.match(
+			adminScriptSource,
+			/publishedDay: getEditorFieldValue\("publishedDay"\)/u,
 		);
 		assert.ok(
 			adminScriptSource.includes(
 				'classList.toggle("is-hidden", !isCreatingNew)',
 			),
 		);
+
+		// 验证整月文章在编辑页渲染时保留年月并将“日”留空，且后台列表按“2026年12月”展示
+		const monthEditorHtml = postEditorPage({
+			post: {
+				id: 42,
+				title: "2026年12月随记",
+				slug: "dec-2026-notes",
+				content: "## 12月1日\n短记",
+				excerpt: null,
+				status: "published",
+				publishAt: "2026-12-31T15:59:59.998Z",
+				publishedAt: "2026-12-31T15:59:59.998Z",
+				publishedDatePrecision: "month",
+				featuredImageKey: null,
+				featuredImageAlt: null,
+				backgroundMode: "global",
+				backgroundImageKey: null,
+				backgroundOpacity: 72,
+				backgroundBlur: 24,
+				backgroundScale: 112,
+				backgroundPositionX: 50,
+				backgroundPositionY: 50,
+				isPinned: false,
+				pinnedOrder: 100,
+				isUnlisted: false,
+				unlistedCommentKey: null,
+				metaTitle: null,
+				metaDescription: null,
+				metaKeywords: null,
+				canonicalUrl: null,
+				categoryId: null,
+				authorName: "Eric-Terminal",
+				viewCount: 0,
+				createdAt: "2026-12-01T00:00:00.000Z",
+				updatedAt: "2026-12-01T00:00:00.000Z",
+			},
+			categories: [],
+			tags: [],
+			defaultAuthorName: "Eric-Terminal",
+			csrfToken: "csrf-token",
+		});
+		assert.match(monthEditorHtml, /id="publishedYear"[\s\S]*?value="2026"/u);
+		assert.match(monthEditorHtml, /id="publishedMonth"[\s\S]*?value="12"/u);
+		assert.match(monthEditorHtml, /id="publishedDay"[\s\S]*?value=""/u);
+		assert.match(
+			monthEditorHtml,
+			/class="published-time-row is-hidden"\s+data-published-time-wrap="true"/u,
+		);
+
+		const listHtml = postsListPage(
+			[
+				{
+					id: 42,
+					title: "2026年12月随记",
+					slug: "dec-2026-notes",
+					status: "published",
+					isPinned: false,
+					pinnedOrder: 100,
+					isUnlisted: false,
+					publishedAt: "2026-12-31T15:59:59.998Z",
+					publishedDatePrecision: "month",
+					viewCount: 5,
+					createdAt: "2026-12-01T00:00:00.000Z",
+					categoryName: "随记",
+				},
+			],
+			[],
+			[],
+			"csrf-token",
+		);
+		assert.match(listHtml, /<td>2026年12月<\/td>/u);
 	});
 
 	test("文章编辑页支持首页置顶开关与置顶顺序输入", async () => {
